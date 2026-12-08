@@ -92,7 +92,7 @@ function viewFor(client, user, permissions, category, page = 0) {
             description:
                 '**1. Ganá tus primeras monedas**\n`/daily` te da una recompensa diaria y `/work` permite trabajar.\n\n'
                 + '**2. Guardá y administrá tu saldo**\nConsultá `/balance`, guardá dinero con `/deposit` y retiralo con `/withdraw`.\n\n'
-                + '**3. Descubrí juegos**\nUsá `/jugar` para entrar al catálogo y `/ayuda categoria:fun` para conocer otras opciones.\n\n'
+                + '**3. Descubrí juegos**\nUsá `/ayuda categoria:fun` para explorar los minijuegos y comandos divertidos del servidor.\n\n'
                 + '**4. Mirá tu progreso**\nProbá `/perfil`, `/nivel` y `/misiones`.\n\n'
                 + '**5. Música y soporte**\nEntrá a un canal de voz y usá `/play`. Para pedir ayuda al equipo, utilizá el panel de tickets del servidor.',
             footer: 'Primeros pasos',

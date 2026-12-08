@@ -5,7 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 
-const EXPECTED = ['ProphetBot', 'ProphetMusic', 'ProphetGames', 'ProphetLavalink'];
+const EXPECTED = ['ProphetBot', 'ProphetMusic', 'ProphetLavalink'];
 const CHECKS = {
     notifications: /bienvenid|despedid|guildMemberAdd|guildMemberRemove|member.?notification/i,
     discord: /DiscordAPIError|Missing Access|Missing Permissions|Unknown Interaction|gateway.*disconnect|Invalid Intents/i,

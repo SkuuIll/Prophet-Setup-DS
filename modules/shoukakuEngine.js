@@ -31,6 +31,10 @@ function crearShoukaku(client) {
                 status: 'error',
                 details: { message: error.message || String(error) }
             });
+            if (error?.code === 'ECONNREFUSED') {
+                console.warn(`[Shoukaku] Nodo '${name}' aún no disponible (ECONNREFUSED); reintentando en ${ShoukakuOptions.reconnectInterval}s.`);
+                return;
+            }
             console.error(`[Shoukaku] Error del Nodo '${name}':`, error);
         });
 

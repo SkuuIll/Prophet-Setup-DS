@@ -9,7 +9,7 @@ BRANCH="${DEPLOY_BRANCH:-main}"
 PREVIOUS_REV=""
 REMOTE_REV=""
 UPDATED=false
-PM2_APPS=(ProphetLavalink ProphetGames ProphetMusic ProphetBot)
+PM2_APPS=(ProphetLavalink ProphetMusic ProphetBot)
 
 cd "$ROOT_DIR"
 mkdir -p logs
@@ -65,10 +65,9 @@ npm run verify
 npm run audit:prod
 reload_services
 
-# Verificar tanto procesos PM2 como endpoints; dos lecturas consecutivas
+# Verificar tanto procesos PM2 como endpoint del dashboard; dos lecturas consecutivas
 # evitan considerar sano un proceso en reinicio continuo.
 HEALTH_URL="${DASHBOARD_HEALTH_URL:-http://127.0.0.1:3789/api/health}"
-GAMES_HEALTH_URL="${GAMES_HEALTH_URL:-http://127.0.0.1:3850/api/games/health}"
 healthy_checks=0
 for attempt in {1..18}; do
     if pm2 jlist | node -e '
@@ -77,14 +76,13 @@ for attempt in {1..18}; do
         process.stdin.on("end", () => {
             try {
                 const apps = JSON.parse(input);
-                const names = ["ProphetBot", "ProphetLavalink", "ProphetMusic", "ProphetGames"];
+                const names = ["ProphetBot", "ProphetLavalink", "ProphetMusic"];
                 process.exit(names.every(name => apps.some(app =>
                     app.name === name && app.pm2_env?.status === "online"
                 )) ? 0 : 1);
             } catch (_) { process.exit(1); }
         });
-    ' && curl --silent --fail --connect-timeout 3 --max-time 5 "$HEALTH_URL" | grep -Eq '"ready"[[:space:]]*:[[:space:]]*true' \
-      && curl --silent --fail --connect-timeout 3 --max-time 5 "$GAMES_HEALTH_URL" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true'; then
+    ' && curl --silent --fail --connect-timeout 3 --max-time 5 "$HEALTH_URL" | grep -Eq '"ready"[[:space:]]*:[[:space:]]*true'; then
         healthy_checks=$((healthy_checks + 1))
         if [[ "$healthy_checks" -ge 2 ]]; then
             pm2 save

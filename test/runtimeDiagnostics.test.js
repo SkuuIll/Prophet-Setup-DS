@@ -35,7 +35,7 @@ test('Diagnóstico: resume PM2 con datos permitidos, nunca variables privadas', 
         monit: { memory: 104857600, cpu: 3.5 },
     }];
     const summarized = summarizeApps(apps);
-    assert.equal(summarized.length, 4);
+    assert.equal(summarized.length, 3);
     assert.equal(summarized[0].memoryMB, 100);
     assert.equal(summarized[0].restarts, 2);
     assert.equal(summarized[0].online, true);
