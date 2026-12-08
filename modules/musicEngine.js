@@ -32,17 +32,12 @@ module.exports = async function inicializarMusica(client) {
         });
 
 
-        // Intentar cargar YoutubeiExtractor para BÚSQUEDA y metadata de YouTube
+        // Intentar cargar YoutubeExtractor para BÚSQUEDA y metadata de YouTube
         try {
-            const { YoutubeiExtractor } = require('discord-player-youtubei');
-            await client.player.extractors.register(YoutubeiExtractor, {
-                streamOptions: {
-                    useClient: 'IOS',        // Cliente iOS: no requiere descifrado de firma JS
-                    highWaterMark: 1 << 23, // 8MB buffer en el stream de youtubei también
-                },
-                overrideBridgeMode: 'yt',
-            });
-            console.log('✅ YoutubeiExtractor cargado (búsqueda + metadata)');
+            const ytMod = require('discord-player-youtubei');
+            const ExtractorClass = ytMod.YoutubeExtractor || ytMod.YoutubeiExtractor;
+            await client.player.extractors.register(ExtractorClass, {});
+            console.log('✅ YoutubeExtractor cargado (búsqueda + metadata)');
         } catch (ytErr) {
             console.warn('⚠️ discord-player-youtubei no disponible:', ytErr.message);
         }
