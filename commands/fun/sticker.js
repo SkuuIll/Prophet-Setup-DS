@@ -3,8 +3,9 @@
 // Crear sticker desde imagen
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const axios = require('axios');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -63,11 +64,12 @@ module.exports = {
     },
 
     async crearSticker(interaction) {
-        if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageEmojisAndStickers)) {
-            return interaction.reply({ 
-                content: '❌ No tenés permisos para gestionar stickers.', 
-                ephemeral: true 
-            });
+        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageEmojisAndStickers)) {
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: 'No tenés permisos para gestionar stickers en este servidor.',
+                tone: 'error',
+            }));
         }
 
         await interaction.deferReply();
@@ -78,9 +80,13 @@ module.exports = {
         const descripcion = interaction.options.getString('descripcion') || '';
 
         if (nombre.length < 2 || nombre.length > 30) {
-            return interaction.editReply({ 
-                content: '❌ El nombre debe tener entre 2 y 30 caracteres.', 
-                ephemeral: true 
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'Nombre inválido',
+                    description: 'El nombre debe tener entre 2 y 30 caracteres.',
+                    tone: 'warning',
+                    footer: 'Diversión · Stickers',
+                })],
             });
         }
 
@@ -105,9 +111,13 @@ module.exports = {
                                 interaction.guild.premiumTier >= 1 ? 15 : 5;
 
             if (stickerCount >= maxStickers) {
-                return interaction.editReply({ 
-                    content: `❌ El servidor alcanzó el límite de ${maxStickers} stickers.`, 
-                    ephemeral: true 
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Límite alcanzado',
+                        description: `El servidor alcanzó el límite máximo de **${maxStickers}** stickers.`,
+                        tone: 'warning',
+                        footer: 'Diversión · Stickers',
+                    })],
                 });
             }
 
@@ -120,26 +130,32 @@ module.exports = {
                 reason: `Creado por ${interaction.user.tag}`
             });
 
-            const embed = new EmbedBuilder()
-                .setTitle('✅ Sticker Creado')
-                .setDescription(`**${nombre}**`)
-                .addFields(
+            const embed = makeEmbed({
+                title: '✅ Sticker creado',
+                description: `**${nombre}**`,
+                thumbnail: sticker.url,
+                tone: 'success',
+                fields: [
                     { name: '📝 Nombre', value: nombre, inline: true },
                     { name: '🏷️ Tags', value: sticker.tags, inline: true },
                     { name: '🆔 ID', value: sticker.id, inline: true },
                     { name: '📊 Total stickers', value: `${stickerCount + 1}/${maxStickers}`, inline: true }
-                )
-                .setThumbnail(sticker.url)
-                .setColor(0x4CAF50)
-                .setTimestamp();
+                ],
+                footer: 'Diversión · Stickers',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed] });
 
         } catch (error) {
             console.error('Error creando sticker:', error);
-            return interaction.editReply({ 
-                content: `❌ Error al crear el sticker: Los detalles se registraron para el Staff.`, 
-                ephemeral: true 
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'No se pudo crear el sticker',
+                    description: 'Error al crear el sticker. Verificá que la imagen sea PNG/JPG/GIF/WebP (<500 KB); los detalles se registraron para el Staff.',
+                    tone: 'error',
+                    footer: 'Diversión · Stickers',
+                })],
             });
         }
     },
@@ -149,75 +165,98 @@ module.exports = {
         const sticker = interaction.guild.stickers.cache.get(stickerId);
 
         if (!sticker) {
-            return interaction.reply({ 
-                content: '❌ No encontré ese sticker en este servidor.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Sticker no encontrado',
+                description: 'No encontré ese sticker en este servidor.',
+                tone: 'warning',
+            }));
         }
 
-        const embed = new EmbedBuilder()
-            .setTitle(`🎭 ${sticker.name}`)
-            .setThumbnail(sticker.url)
-            .addFields(
-                { name: '📝 Nombre', value: sticker.name, inline: true },
-                { name: '🏷️ Tags', value: sticker.tags, inline: true },
-                { name: '🆔 ID', value: sticker.id, inline: true },
-                { name: '🎭 Tipo', value: sticker.format, inline: true },
-                { name: '📅 Creado', value: `<t:${Math.floor(sticker.createdTimestamp / 1000)}:R>`, inline: true },
-                { name: '🔗 URL', value: `[Ver original](${sticker.url})`, inline: true }
-            )
-            .setColor(0xE91E63)
-            .setTimestamp();
-
+        const fields = [
+            { name: '📝 Nombre', value: sticker.name, inline: true },
+            { name: '🏷️ Tags', value: sticker.tags, inline: true },
+            { name: '🆔 ID', value: sticker.id, inline: true },
+            { name: '🎭 Tipo', value: String(sticker.format), inline: true },
+            { name: '📅 Creado', value: `<t:${Math.floor(sticker.createdTimestamp / 1000)}:R>`, inline: true },
+            { name: '🔗 URL', value: `[Ver original](${sticker.url})`, inline: true }
+        ];
         if (sticker.description) {
-            embed.addFields({ name: '📄 Descripción', value: sticker.description, inline: false });
+            fields.push({ name: '📄 Descripción', value: sticker.description, inline: false });
         }
+
+        const embed = makeEmbed({
+            title: `🎭 ${sticker.name}`,
+            description: `Detalles del sticker **${sticker.name}**.`,
+            thumbnail: sticker.url,
+            tone: 'primary',
+            fields,
+            footer: 'Diversión · Stickers',
+            timestamp: true,
+        });
 
         return interaction.reply({ embeds: [embed] });
     },
 
     async listaStickers(interaction) {
         const stickers = [...interaction.guild.stickers.cache.values()];
-        
+
         if (stickers.length === 0) {
-            return interaction.reply({ 
-                content: '📋 Este servidor no tiene stickers personalizados.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Sin stickers',
+                description: 'Este servidor todavía no tiene stickers personalizados.',
+                tone: 'info',
+            }));
         }
 
-        const embed = new EmbedBuilder()
-            .setTitle('🎭 Stickers del Servidor')
-            .setDescription(`Total: **${stickers.length}** stickers`)
-            .setColor(0xE91E63)
-            .setTimestamp();
-
-        const stickerList = stickers.slice(0, 15).map(s => 
+        const stickerList = stickers.slice(0, 15).map(s =>
             `• **${s.name}** (\`${s.id}\`) - ${s.tags}`
         ).join('\n');
 
-        embed.addFields({ name: '📝 Lista', value: stickerList + (stickers.length > 15 ? `\n*...y ${stickers.length - 15} más*` : '') });
+        const embed = makeEmbed({
+            title: '🎭 Stickers del Servidor',
+            description: `Total: **${stickers.length}** stickers`,
+            tone: 'info',
+            fields: [
+                {
+                    name: '📝 Lista',
+                    value: stickerList + (stickers.length > 15 ? `\n*...y ${stickers.length - 15} más*` : ''),
+                    inline: false,
+                }
+            ],
+            footer: 'Diversión · Stickers',
+            timestamp: true,
+        });
 
         return interaction.reply({ embeds: [embed] });
     },
 
     async borrarSticker(interaction) {
+        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageEmojisAndStickers)) {
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: 'No tenés permisos para eliminar stickers.',
+                tone: 'error',
+            }));
+        }
+
         const stickerId = interaction.options.getString('id');
         const sticker = interaction.guild.stickers.cache.get(stickerId);
 
         if (!sticker) {
-            return interaction.reply({ 
-                content: '❌ No encontré ese sticker.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Sticker no encontrado',
+                description: 'No encontré ese sticker en este servidor.',
+                tone: 'warning',
+            }));
         }
 
         const name = sticker.name;
         await sticker.delete();
 
-        return interaction.reply({ 
-            content: `🗑️ Sticker **"${name}"** eliminado correctamente.`, 
-            ephemeral: true 
-        });
+        return interaction.reply(notice({
+            title: 'Sticker eliminado',
+            description: `🗑️ Sticker **"${name}"** eliminado correctamente.`,
+            tone: 'success',
+        }));
     }
 };

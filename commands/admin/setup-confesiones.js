@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits, ChannelType } = require('discord.js');
 const { stmts } = require('../../database');
+const { notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -18,9 +19,11 @@ module.exports = {
         // Guardar en la base de datos (usando la tabla config genérica)
         stmts.setConfig('CONFESIONES_CHANNEL', canal.id);
 
-        await interaction.reply({
-            content: `✅ Sistema configurado. Las confesiones anónimas se publicarán en ${canal}.`,
-            ephemeral: true
-        });
+        await interaction.reply(notice({
+            title: 'Confesiones configuradas',
+            description: `✅ Sistema configurado. Las confesiones anónimas se publicarán en ${canal}.`,
+            tone: 'success',
+            footer: 'Administración',
+        }));
     }
 };

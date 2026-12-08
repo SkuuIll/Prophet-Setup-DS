@@ -3,8 +3,9 @@
 //  Búsqueda semántica en la base de conocimiento
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const semanticSearch = require('../../modules/semanticSearch');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -43,30 +44,33 @@ module.exports = {
 
             if (!result.success) {
                 return interaction.editReply({
-                    content: `🔍 ${result.message}`,
-                    ephemeral: true
+                    embeds: [makeEmbed({
+                        title: 'Sin resultados',
+                        description: result.message || 'No se encontraron coincidencias.',
+                        tone: 'info',
+                        footer: 'Búsqueda',
+                    })],
                 });
             }
 
             // Si hay respuesta de IA
             if (result.response) {
-                const embed = new EmbedBuilder()
-                    .setColor(0x5865F2)
-                    .setTitle('🔍 Resultado de búsqueda')
-                    .setDescription(result.response)
-                    .setFooter({ text: `${result.results.length} documentos encontrados` })
-                    .setTimestamp();
-
-                // Añadir fuentes
-                if (result.results.length > 0) {
-                    embed.addFields({
+                const fields = result.results.length > 0
+                    ? [{
                         name: '📄 Fuentes',
-                        value: result.results.slice(0, 5).map((r, i) => 
-                            `[${i + 1}] ${r.title}`
-                        ).join('\n'),
+                        value: result.results.slice(0, 5).map((r, i) => `[${i + 1}] ${r.title}`).join('\n'),
                         inline: false
-                    });
-                }
+                    }]
+                    : [];
+
+                const embed = makeEmbed({
+                    title: '🔍 Resultado de búsqueda',
+                    tone: 'primary',
+                    description: result.response,
+                    fields,
+                    footer: `${result.results.length} documentos encontrados`,
+                    timestamp: true,
+                });
 
                 return interaction.editReply({ embeds: [embed] });
             }
@@ -74,29 +78,36 @@ module.exports = {
             // Sin respuesta de IA, mostrar resultados directamente
             if (result.results.length === 0) {
                 return interaction.editReply({
-                    content: '🔍 No se encontraron resultados relevantes.',
-                    ephemeral: true
+                    embeds: [makeEmbed({
+                        title: 'Sin resultados',
+                        description: 'No se encontraron resultados relevantes para esa búsqueda.',
+                        tone: 'info',
+                        footer: 'Búsqueda',
+                    })],
                 });
             }
 
-            const embed = new EmbedBuilder()
-                .setColor(0x5865F2)
-                .setTitle('🔍 Resultados de búsqueda')
-                .setDescription(
-                    result.results.slice(0, 3).map((r, i) => 
-                        `**${i + 1}. ${r.title}**\n${r.content?.substring(0, 200) || 'Sin contenido'}...`
-                    ).join('\n\n')
-                )
-                .setFooter({ text: `Usa /conocimiento para gestionar la base de conocimiento` })
-                .setTimestamp();
+            const embed = makeEmbed({
+                title: '🔍 Resultados de búsqueda',
+                tone: 'primary',
+                description: result.results.slice(0, 3).map((r, i) =>
+                    `**${i + 1}. ${r.title}**\n${r.content?.substring(0, 200) || 'Sin contenido'}...`
+                ).join('\n\n'),
+                footer: 'Búsqueda · Base de conocimiento',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed] });
 
         } catch (error) {
             console.error('[Buscar] Error:', error);
             return interaction.editReply({
-                content: '❌ Error al realizar la búsqueda.',
-                ephemeral: true
+                embeds: [makeEmbed({
+                    title: 'Error en búsqueda',
+                    description: 'No pudimos completar la búsqueda. Intentá nuevamente más tarde.',
+                    tone: 'error',
+                    footer: 'Búsqueda',
+                })],
             });
         }
     }

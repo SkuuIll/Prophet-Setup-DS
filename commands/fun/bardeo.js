@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require('discord.js');
 const {
     joinVoiceChannel,
     createAudioPlayer,
@@ -13,7 +13,7 @@ const {
     entersState,
     VoiceConnectionStatus
 } = require('@discordjs/voice');
-const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 const SOUNDS_DIR = path.join(__dirname, '..', '..', 'assets', 'sounds');
 
@@ -106,33 +106,43 @@ module.exports = {
         const soundData = SOUNDS[soundKey];
 
         if (!soundData) {
-            return interaction.reply({ content: '❌ Sonido no válido.', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Sonido no válido',
+                description: 'Elegí un sonido válido de la lista.',
+                tone: 'error',
+            }));
         }
 
         const member = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
         if (!member) {
-            return interaction.reply({ content: '❌ No se encontró al usuario en el servidor.', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Usuario no encontrado',
+                description: 'No se encontró al usuario en el servidor.',
+                tone: 'error',
+            }));
         }
 
         const voiceChannel = member.voice?.channel;
         if (!voiceChannel) {
-            return interaction.reply({
-                content: `❌ **${member.user.tag}** no está en ningún canal de voz.`,
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Sin canal de voz',
+                description: `**${member.user.tag}** no está en ningún canal de voz.`,
+                tone: 'warning',
+            }));
         }
 
         // Permisos del bot para unirse al canal de voz
         const botMember = interaction.guild.members.me;
         const perms = voiceChannel.permissionsFor(botMember);
         if (!perms.has(PermissionFlagsBits.Connect) || !perms.has(PermissionFlagsBits.Speak)) {
-            return interaction.reply({
-                content: `❌ No tengo permisos para conectarme y hablar en el canal <#${voiceChannel.id}>.`,
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: `No tengo permisos para conectarme y hablar en <#${voiceChannel.id}>.`,
+                tone: 'error',
+            }));
         }
 
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         try {
             console.log(`[Bardeo] Conectando a canal "${voiceChannel.name}" para trolear con "${soundData.name}"`);
@@ -185,22 +195,27 @@ module.exports = {
                 }
             });
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES?.WARN || 0xFFB74D)
-                .setTitle('🎭  ¡Bardeo de Voz Ejecutado!')
-                .setDescription(
+            const embed = makeEmbed({
+                title: '🎭 ¡Bardeo de voz ejecutado!',
+                tone: 'warning',
+                description:
                     `> 🎯 **Víctima:** ${member}\n` +
                     `> 🔊 **Sala:** <#${voiceChannel.id}>\n` +
-                    `> 🎵 **Sonido reproducido:** \`${soundData.name}\``
-                )
-                .setFooter({ text: 'Prophet Gaming  ·  Modo Trol de Voz' })
-                .setTimestamp();
+                    `> 🎵 **Sonido:** \`${soundData.name}\``,
+                footer: 'Diversión · Modo Trol de Voz',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed] });
         } catch (err) {
             console.error('[Bardeo] Error ejecutando comando de voz:', err);
             return interaction.editReply({
-                content: `❌ Ocurrió un error al intentar conectarse a la sala de voz: Los detalles se registraron para el Staff.`
+                embeds: [makeEmbed({
+                    title: 'Error en voz',
+                    description: 'Ocurrió un error al intentar conectarse a la sala de voz. Los detalles se registraron para el Staff.',
+                    tone: 'error',
+                    footer: 'Diversión',
+                })],
             });
         }
     }

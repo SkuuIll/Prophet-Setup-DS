@@ -1,5 +1,7 @@
 # Prophet Gaming — entrega consolidada de desarrollo (13 de octubre de 2026)
 
+> **Nota de actualización (diciembre 2026):** `ProphetGames`, `/jugar` y las Discord Activities fueron retirados posteriormente del repositorio a pedido del propietario; los servicios activos en PM2 son `ProphetBot`, `ProphetMusic` y `ProphetLavalink`.
+
 **Rama única:** `main`. **Instalación:** `/root/ProphetBot` (VPS). **Copia de revisión:** `/root/ProphetBot-Revision`.
 
 Esta entrega reúne los cambios de seguridad, economía, música, moderación, ayuda, tickets y mensajes. No se ha reiniciado producción desde este desarrollo; el cron `# ProphetBot-auto-update` fue pausado por la IA administradora. Un commit nuevo de GitHub **no** equivale a una versión desplegada en Discord.

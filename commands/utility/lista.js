@@ -3,8 +3,9 @@
 // Listas de tareas (to-do) con checkboxes
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { _db: db } = require('../../database');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 const CATEGORY_EMOJIS = {
     'general': '📋',
@@ -116,18 +117,19 @@ module.exports = {
         `);
         stmt.run(userId, nombre, categoria, Date.now());
 
-        const embed = new EmbedBuilder()
-            .setTitle(`${CATEGORY_EMOJIS[categoria]} Lista Creada`)
-            .setDescription(`**${nombre}**`)
-            .addFields(
+        const embed = makeEmbed({
+            title: `${CATEGORY_EMOJIS[categoria]} Lista Creada`,
+            description: `**${nombre}**`,
+            tone: 'success',
+            fields: [
                 { name: '🏷️ Categoría', value: categoria, inline: true },
                 { name: '🆔 ID', value: `#${stmt.lastInsertRowid}`, inline: true }
-            )
-            .setColor(0x4CAF50)
-            .setFooter({ text: 'Usa /lista agregar para añadir tareas' })
-            .setTimestamp();
+            ],
+            footer: 'Usá /lista agregar para añadir tareas',
+            timestamp: true,
+        });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     },
 
     async agregarTarea(interaction, userId) {
@@ -138,10 +140,11 @@ module.exports = {
         // Verificar que la lista existe y es del usuario
         const lista = db.prepare('SELECT * FROM todo_lists WHERE id = ? AND user_id = ?').get(listaId, userId);
         if (!lista) {
-            return interaction.reply({ 
-                content: '❌ No encontré esa lista o no te pertenece.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Lista no encontrada',
+                description: 'No encontré esa lista o no te pertenece.',
+                tone: 'warning',
+            }));
         }
 
         const stmt = db.prepare(`
@@ -151,18 +154,20 @@ module.exports = {
         stmt.run(listaId, tarea, prioridad, Date.now());
 
         const prioridadEmoji = { alta: '🔴', media: '🟡', baja: '🟢' };
-        const embed = new EmbedBuilder()
-            .setTitle('➕ Tarea Agregada')
-            .setDescription(`**${tarea}**`)
-            .addFields(
+        const embed = makeEmbed({
+            title: '➕ Tarea Agregada',
+            description: `**${tarea}**`,
+            tone: 'info',
+            fields: [
                 { name: '📋 Lista', value: lista.name, inline: true },
                 { name: '🎯 Prioridad', value: `${prioridadEmoji[prioridad]} ${prioridad}`, inline: true },
                 { name: '🆔 Tarea ID', value: `#${stmt.lastInsertRowid}`, inline: true }
-            )
-            .setColor(0x2196F3)
-            .setTimestamp();
+            ],
+            footer: 'Listas de tareas',
+            timestamp: true,
+        });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     },
 
     async completarTarea(interaction, userId) {
@@ -177,31 +182,35 @@ module.exports = {
         `).get(tareaId);
 
         if (!tarea || tarea.user_id !== userId) {
-            return interaction.reply({ 
-                content: '❌ No encontré esa tarea o no te pertenece.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Tarea no encontrada',
+                description: 'No encontré esa tarea o no te pertenece.',
+                tone: 'warning',
+            }));
         }
 
         if (tarea.completed) {
-            return interaction.reply({ 
-                content: '✅ Esta tarea ya está completada.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Ya completada',
+                description: 'Esta tarea ya fue marcada como completada.',
+                tone: 'info',
+            }));
         }
 
         db.prepare(`
             UPDATE todo_items SET completed = 1, completed_at = ? WHERE id = ?
         `).run(Date.now(), tareaId);
 
-        const embed = new EmbedBuilder()
-            .setTitle('✅ Tarea Completada')
-            .setDescription(`~~${tarea.task}~~`)
-            .addFields({ name: '🎯 Prioridad', value: tarea.priority, inline: true })
-            .setColor(0x4CAF50)
-            .setTimestamp();
+        const embed = makeEmbed({
+            title: '✅ Tarea Completada',
+            description: `~~${tarea.task}~~`,
+            tone: 'success',
+            fields: [{ name: '🎯 Prioridad', value: tarea.priority, inline: true }],
+            footer: 'Listas de tareas',
+            timestamp: true,
+        });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     },
 
     async verListas(interaction, userId) {
@@ -224,71 +233,73 @@ module.exports = {
         `).all(userId);
 
         if (listas.length === 0) {
-            return interaction.reply({ 
-                content: '📋 No tenés listas creadas. Usa `/lista crear` para empezar.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Sin listas',
+                description: 'No tenés listas creadas. Usá `/lista crear` para empezar.',
+                tone: 'info',
+            }));
         }
 
-        const embed = new EmbedBuilder()
-            .setTitle('📋 Mis Listas de Tareas')
-            .setColor(0x2196F3)
-            .setTimestamp();
-
-        listas.forEach(lista => {
+        const fields = listas.map(lista => {
             const emoji = CATEGORY_EMOJIS[lista.category] || '📋';
-            const progress = lista.total_tasks > 0 
-                ? Math.round((lista.completed_tasks / lista.total_tasks) * 100) 
+            const progress = lista.total_tasks > 0
+                ? Math.round((lista.completed_tasks / lista.total_tasks) * 100)
                 : 0;
             const progressBar = this.createProgressBar(progress);
 
-            embed.addFields({
+            return {
                 name: `${emoji} #${lista.id} · ${lista.name}`,
                 value: `${progressBar} ${lista.completed_tasks}/${lista.total_tasks} (${progress}%)`,
                 inline: false
-            });
+            };
         });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        const embed = makeEmbed({
+            title: '📋 Mis Listas de Tareas',
+            description: `Tenés **${listas.length}** lista(s) guardada(s).`,
+            tone: 'info',
+            fields,
+            footer: 'Listas de tareas',
+            timestamp: true,
+        });
+
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     },
 
     async verListaEspecifica(interaction, userId, listaId) {
         const lista = db.prepare('SELECT * FROM todo_lists WHERE id = ? AND user_id = ?').get(listaId, userId);
 
         if (!lista) {
-            return interaction.reply({ 
-                content: '❌ No encontré esa lista o no te pertenece.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Lista no encontrada',
+                description: 'No encontré esa lista o no te pertenece.',
+                tone: 'warning',
+            }));
         }
 
         const tareas = db.prepare('SELECT * FROM todo_items WHERE list_id = ? ORDER BY completed, priority DESC').all(listaId);
-
-        const embed = new EmbedBuilder()
-            .setTitle(`${CATEGORY_EMOJIS[lista.category] || '📋'} ${lista.name}`)
-            .setColor(0x2196F3)
-            .setTimestamp();
-
-        if (tareas.length === 0) {
-            embed.setDescription('*Lista vacía. Usa `/lista agregar` para añadir tareas.*');
-        } else {
-            const prioridadEmoji = { alta: '🔴', media: '🟡', baja: '🟢' };
-            
-            tareas.forEach(t => {
-                const status = t.completed ? '✅' : '⬜';
-                const taskText = t.completed ? `~~${t.task}~~` : t.task;
-                embed.addFields({
-                    name: `${status} #${t.id}`,
-                    value: `${taskText}\n${prioridadEmoji[t.priority]} ${t.priority}`,
-                    inline: false
-                });
-            });
-        }
+        const prioridadEmoji = { alta: '🔴', media: '🟡', baja: '🟢' };
+        const fields = tareas.map(t => {
+            const status = t.completed ? '✅' : '⬜';
+            const taskText = t.completed ? `~~${t.task}~~` : t.task;
+            return {
+                name: `${status} #${t.id}`,
+                value: `${taskText}\n${prioridadEmoji[t.priority]} ${t.priority}`,
+                inline: false
+            };
+        });
 
         const completadas = tareas.filter(t => t.completed).length;
-        embed.setFooter({ text: `${completadas}/${tareas.length} completadas` });
+        const embed = makeEmbed({
+            title: `${CATEGORY_EMOJIS[lista.category] || '📋'} ${lista.name}`,
+            description: tareas.length === 0 ? '*Lista vacía. Usá `/lista agregar` para añadir tareas.*' : `Tareas de la lista **${lista.name}**.`,
+            tone: 'info',
+            fields,
+            footer: `${completadas}/${tareas.length} completadas`,
+            timestamp: true,
+        });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     },
 
     async eliminar(interaction, userId) {
@@ -298,28 +309,43 @@ module.exports = {
         if (tipo === 'lista') {
             const lista = db.prepare('SELECT * FROM todo_lists WHERE id = ? AND user_id = ?').get(id, userId);
             if (!lista) {
-                return interaction.reply({ content: '❌ Lista no encontrada.', ephemeral: true });
+                return interaction.reply(notice({
+                    title: 'Lista no encontrada',
+                    description: 'No encontré esa lista o no te pertenece.',
+                    tone: 'warning',
+                }));
             }
-            
+
             db.prepare('DELETE FROM todo_items WHERE list_id = ?').run(id);
             db.prepare('DELETE FROM todo_lists WHERE id = ?').run(id);
-            
-            return interaction.reply({ content: `🗑️ Lista **"${lista.name}"** eliminada.`, ephemeral: true });
-        } else {
-            const tarea = db.prepare(`
-                SELECT ti.*, tl.user_id 
-                FROM todo_items ti 
-                JOIN todo_lists tl ON ti.list_id = tl.id 
-                WHERE ti.id = ?
-            `).get(id);
-            
-            if (!tarea || tarea.user_id !== userId) {
-                return interaction.reply({ content: '❌ Tarea no encontrada.', ephemeral: true });
-            }
-            
-            db.prepare('DELETE FROM todo_items WHERE id = ?').run(id);
-            return interaction.reply({ content: `🗑️ Tarea eliminada.`, ephemeral: true });
+
+            return interaction.reply(notice({
+                title: 'Lista eliminada',
+                description: `🗑️ Lista **"${lista.name}"** eliminada correctamente.`,
+                tone: 'success',
+            }));
         }
+        const tarea = db.prepare(`
+            SELECT ti.*, tl.user_id 
+            FROM todo_items ti 
+            JOIN todo_lists tl ON ti.list_id = tl.id 
+            WHERE ti.id = ?
+        `).get(id);
+
+        if (!tarea || tarea.user_id !== userId) {
+            return interaction.reply(notice({
+                title: 'Tarea no encontrada',
+                description: 'No encontré esa tarea o no te pertenece.',
+                tone: 'warning',
+            }));
+        }
+
+        db.prepare('DELETE FROM todo_items WHERE id = ?').run(id);
+        return interaction.reply(notice({
+            title: 'Tarea eliminada',
+            description: '🗑️ Tarea eliminada correctamente.',
+            tone: 'success',
+        }));
     },
 
     createProgressBar(percent, length = 10) {

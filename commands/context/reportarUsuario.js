@@ -3,8 +3,8 @@
 // Prophet Bot v2.9
 // ═══════════════════════════════════════════════════════════════
 
-const { ContextMenuCommandBuilder, ApplicationCommandType, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
-const config = require('../../config');
+const { ContextMenuCommandBuilder, ApplicationCommandType, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
+const { notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new ContextMenuCommandBuilder()
@@ -17,10 +17,11 @@ module.exports = {
 
         // No reportarse a sí mismo
         if (targetUser.id === reporter.id) {
-            return interaction.reply({
-                content: '❌ No podés reportarte a vos mismo.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Reporte inválido',
+                description: 'No podés reportarte a vos mismo.',
+                tone: 'error',
+            }));
         }
 
         // Crear modal para el reporte

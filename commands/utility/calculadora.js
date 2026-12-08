@@ -3,8 +3,9 @@
 // Calculadora avanzada con historial
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { evaluateMathExpression } = require('../../utils/mathExpression');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 const historiales = new Map();
 const HISTORIAL_MAX = 20;
@@ -56,10 +57,11 @@ module.exports = {
             return this.calcular(interaction, operacion, modo);
         }
 
-        const embed = new EmbedBuilder()
-            .setTitle('🧮 Calculadora Prophet')
-            .setDescription('```\n┌─────────────────┐\n│                 │\n└─────────────────┘\n```')
-            .addFields(
+        const embed = makeEmbed({
+            title: '🧮 Calculadora Prophet',
+            description: '```\n┌─────────────────┐\n│                 │\n└─────────────────┘\n```',
+            tone: 'success',
+            fields: [
                 {
                     name: '📝 Operaciones soportadas', value:
                         '`+` `-` `*` `/` `%` `^`\n' +
@@ -76,9 +78,9 @@ module.exports = {
                         '`4kg->lb` `8lb->kg`\n' +
                         '`2gb->mb` `2048mb->gb`', inline: true
                 }
-            )
-            .setColor(0x4CAF50)
-            .setFooter({ text: 'Usa /calculadora operacion:"tu operacion"' });
+            ],
+            footer: 'Usá /calculadora operacion:"tu operacion"',
+        });
 
         const row = new ActionRowBuilder()
             .addComponents(
@@ -125,10 +127,13 @@ module.exports = {
             const embed = createResultEmbed(expr, resultado, resultMode);
             return interaction.reply({ embeds: [embed] });
         } catch (error) {
-            return interaction.reply({
-                content: `❌ Error en la expresión: \`${expr}\`\n\`Los detalles se registraron para el Staff.\`\n\n**Ejemplos válidos:**\n\`2+2\`, \`sqrt(16)\`, \`15%200\`, \`sin(pi/2)\`, \`10km->mi\``,
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Expresión inválida',
+                description:
+                    `No se pudo evaluar \`${expr}\`.\n\n` +
+                    '**Ejemplos válidos:**\n`2+2`, `sqrt(16)`, `15%200`, `sin(pi/2)`, `10km->mi`',
+                tone: 'error',
+            }));
         }
     },
 
@@ -150,12 +155,13 @@ module.exports = {
 function createResultEmbed(expr, resultado, modo) {
     const emoji = modo === 'conversor' ? '🔄' : '🧮';
 
-    return new EmbedBuilder()
-        .setTitle(`${emoji} Resultado`)
-        .setDescription(`**\`${expr}\`** = **\`${formatNumber(resultado)}\`**`)
-        .setColor(0x4CAF50)
-        .setFooter({ text: `Modo: ${modo}` })
-        .setTimestamp();
+    return makeEmbed({
+        title: `${emoji} Resultado`,
+        description: `**\`${expr}\`** = **\`${formatNumber(resultado)}\`**`,
+        tone: 'success',
+        footer: `Modo: ${modo}`,
+        timestamp: true,
+    });
 }
 
 function formatNumber(num) {

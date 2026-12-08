@@ -1,7 +1,7 @@
 // ═══ COMANDO: /setup-voz ═══
-const { SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags } = require('discord.js');
 const { stmts } = require('../../database');
-const config = require('../../config');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -10,40 +10,44 @@ module.exports = {
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
     async execute(interaction) {
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const guild = interaction.guild;
 
         try {
-            // Crea una categoría para alojar los canales
             const category = await guild.channels.create({
                 name: '⟬🔊⟭ ═══ 𝗦𝗔𝗟𝗔𝗦 𝗧𝗘𝗠𝗣𝗢𝗥𝗔𝗟𝗘𝗦 ═══',
                 type: ChannelType.GuildCategory
             });
 
-            // Crea el canal "creador"
             const voiceChannel = await guild.channels.create({
                 name: '➕ Crear Sala',
                 type: ChannelType.GuildVoice,
                 parent: category.id
             });
 
-            // Guardarlo temporal o idealmente en base de datos.
-            // Utilizando config tables (si existe)
             stmts.setConfig('voice_generator_id', voiceChannel.id);
             stmts.setConfig('voice_category_id', category.id);
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES.EXITO || 0x69F0AE)
-                .setTitle('✅ Sistema "Join-To-Create" configurado')
-                .setDescription(`He creado la categoría <#${category.id}> y el canal de voz <#${voiceChannel.id}>.\n\nCuando alguien se una a ese canal, le generaré automáticamente su propia sala temporal.`)
-                .setFooter({ text: 'Prophet Gaming' })
-                .setTimestamp();
+            const embed = makeEmbed({
+                title: '✅ Sistema "Join-To-Create" configurado',
+                description: `Creé la categoría <#${category.id}> y el canal de voz <#${voiceChannel.id}>.\n\nCuando alguien se una a ese canal, le generaré automáticamente su propia sala temporal.`,
+                tone: 'success',
+                footer: 'Canales de voz temporales',
+                timestamp: true,
+            });
 
             await interaction.editReply({ embeds: [embed] });
         } catch (e) {
             console.error('Error setup-voz:', e);
-            await interaction.editReply({ content: '❌ Ocurrió un error al intentar crear los canales. Verifica que tenga permisos de Administrador.' });
+            await interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'Error configurando voz',
+                    description: 'Ocurrió un error al intentar crear los canales. Verificá que tenga permisos de Administrador.',
+                    tone: 'error',
+                    footer: 'Canales de voz temporales',
+                })]
+            });
         }
     }
 };

@@ -1,7 +1,7 @@
 // ═══ COMANDO: /cs2 ═══
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const config = require('../../config');
+const { SlashCommandBuilder } = require('discord.js');
 const { getCS2Profile } = require('../../modules/cs2Stats');
+const { makeEmbed } = require('../../utils/discordUI');
 
 // ────────────────── ASSETS ──────────────────
 const CS2_LOGO = 'https://cdn.cloudflare.steamstatic.com/apps/csgo/images/csgo_react/social/cs2.jpg';
@@ -85,13 +85,14 @@ module.exports = {
                 CS2_STATS_NOT_FOUND: `> ❌ No se pudieron obtener las estadísticas de CS2.\n> El perfil puede ser **privado** o no tener suficientes partidas registradas.`,
             };
             await interaction.editReply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.ERROR)
-                    .setAuthor({ name: 'CS2 Stats  ·  Error', iconURL: CS2_LOGO })
-                    .setDescription(msgs[error.message] ?? `> ❌ Error inesperado: \`Los detalles se registraron para el Staff.\``)
-                    .setFooter({ text: 'Prophet Bot  ·  CS2 Stats' })
-                    .setTimestamp()
-                ],
+                embeds: [makeEmbed({
+                    title: 'CS2 Stats · Error',
+                    description: msgs[error.message] ?? 'No se pudieron obtener las estadísticas en este momento. Los detalles se registraron para el Staff.',
+                    tone: 'error',
+                    iconURL: CS2_LOGO,
+                    footer: 'Gaming · CS2 Stats',
+                    timestamp: true,
+                })],
             });
         }
     },
@@ -139,27 +140,10 @@ function buildCS2Embed(profile) {
             : null,
     ].filter(l => l !== null);
 
-    const embed = new EmbedBuilder()
-        .setColor(rank.color)
-        .setAuthor({
-            name: playerName,
-            iconURL: avatarUrl || CS2_LOGO,
-            url: `https://tracker.gg/cs2/profile/steam/${encodeURIComponent(playerName)}/overview`,
-        })
-        .setThumbnail(avatarUrl || CS2_LOGO)
-        .setDescription(lines.join('\n'));
-
-    // ── COMBATE ──
-    const combatLines = [];
-    if (stats.kills) combatLines.push(`╠ 🔪 **Eliminaciones:** \`${fmtNum(stats.kills)}\``);
-    if (stats.deaths) combatLines.push(`╠ 💀 **Muertes:** \`${fmtNum(stats.deaths)}\``);
-    if (stats.kd) combatLines.push(`╠ 📊 **K/D Ratio:** \`${stats.kd}\``);
-    if (stats.headshotPct) combatLines.push(`╠ 🎯 **Cabezazos:** \`${stats.headshotPct}%\``);
-    if (stats.damagePerRound) combatLines.push(`╚ 💥 **Daño/Ronda:** \`${stats.damagePerRound}\``);
-
+    const fields = [];
     if (combatLines.length > 0) {
         fixLast(combatLines);
-        embed.addFields({ name: '```⚔️  COMBATE```', value: combatLines.join('\n'), inline: true });
+        fields.push({ name: '⚔️ Combate', value: combatLines.join('\n'), inline: true });
     }
 
     // ── RENDIMIENTO ──
@@ -172,7 +156,7 @@ function buildCS2Embed(profile) {
 
     if (perfLines.length > 0) {
         fixLast(perfLines);
-        embed.addFields({ name: '```🏆  RENDIMIENTO```', value: perfLines.join('\n'), inline: true });
+        fields.push({ name: '🏆 Rendimiento', value: perfLines.join('\n'), inline: true });
     }
 
     // ── RONDAS & TIEMPO ──
@@ -183,15 +167,11 @@ function buildCS2Embed(profile) {
 
     if (roundLines.length > 0) {
         fixLast(roundLines);
-        embed.addFields(
-            { name: '\u200b', value: '> ─────────────────────', inline: false },
-            { name: '```📋  PARTIDAS & TIEMPO```', value: roundLines.join('\n'), inline: false },
-        );
+        fields.push({ name: '📋 Partidas y tiempo', value: roundLines.join('\n'), inline: false });
     }
 
     // ── MAPAS ──
     if (maps?.length > 0) {
-        // Ordenar por winRate descendente
         const sorted = [...maps].sort((a, b) =>
             (parseFloat(b.stats?.winRate) || 0) - (parseFloat(a.stats?.winRate) || 0),
         );
@@ -207,17 +187,22 @@ function buildCS2Embed(profile) {
             );
         });
 
-        embed.addFields({ name: '```🗺️  MAPAS (por Win%)```', value: mapLines.join('\n'), inline: false });
+        fields.push({ name: '🗺️ Mapas (por Win%)', value: mapLines.join('\n'), inline: false });
     }
 
-    // ── Footer ──
     const sourceLabel = source === 'api' ? 'API Oficial' : 'Web Scraping';
-    embed
-        .setImage(CS2_BANNER)
-        .setFooter({ text: `Prophet Bot  ·  CS2 Stats (${sourceLabel})  ·  tracker.gg`, iconURL: CS2_LOGO })
-        .setTimestamp();
-
-    return embed;
+    return makeEmbed({
+        title: playerName,
+        description: lines.join('\n'),
+        color: rank.color,
+        iconURL: avatarUrl || CS2_LOGO,
+        url: `https://tracker.gg/cs2/profile/steam/${encodeURIComponent(playerName)}/overview`,
+        thumbnail: avatarUrl || CS2_LOGO,
+        image: CS2_BANNER,
+        fields,
+        footer: `CS2 Stats (${sourceLabel}) · tracker.gg`,
+        timestamp: true,
+    });
 }
 
 /** Reemplaza el último ╠ por ╚ en un array de strings */

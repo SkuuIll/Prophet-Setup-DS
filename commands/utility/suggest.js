@@ -1,7 +1,8 @@
 // ═══ COMANDO: /suggest ═══
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const config = require('../../config');
 const { stmts } = require('../../database');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     cooldown: 30, // 30 segundos entre sugerencias
@@ -16,32 +17,34 @@ module.exports = {
         const channel = interaction.guild.channels.cache.get(channelId);
 
         if (!channel) {
-            return interaction.reply({
-                content: '> ❌ El canal de sugerencias no está configurado o no existe.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Canal no configurado',
+                description: 'El canal de sugerencias no está configurado o no existe.',
+                tone: 'error',
+            }));
         }
 
-        const embed = new EmbedBuilder()
-            .setColor(config.COLORES.INFO || 0x42A5F5)
-            .setAuthor({ name: '💡  Nueva sugerencia', iconURL: interaction.user.displayAvatarURL() })
-            .setDescription(
+        const embed = makeEmbed({
+            title: '💡 Nueva sugerencia',
+            iconURL: interaction.user.displayAvatarURL(),
+            tone: 'info',
+            description:
                 `> ${suggestion}\n\n` +
                 `**Propuesta por:** ${interaction.user}\n` +
-                `**Estado:** 🟡 En revisión`
-            )
-            .setFooter({ text: `Prophet  ·  Sugerencias  ·  Reaccioná para votar` })
-            .setTimestamp();
+                `**Estado:** 🟡 En revisión`,
+            footer: 'Sugerencias · Reaccioná para votar',
+            timestamp: true,
+        });
 
         const msg = await channel.send({ embeds: [embed] });
         await msg.react('✅');
         await msg.react('❌');
 
-        const confirmEmbed = new EmbedBuilder()
-            .setColor(config.COLORES.SUCCESS || 0x69F0AE)
-            .setDescription('> ✅ **¡Sugerencia enviada!** La comunidad puede votar con ✅/❌.')
-            .setFooter({ text: 'Prophet  ·  Sugerencias' });
-
-        await interaction.reply({ embeds: [confirmEmbed], ephemeral: true });
+        await interaction.reply(notice({
+            title: '¡Sugerencia enviada!',
+            description: 'Tu propuesta ya está publicada y la comunidad puede votar con ✅/❌.',
+            tone: 'success',
+            footer: 'Sugerencias',
+        }));
     }
 };

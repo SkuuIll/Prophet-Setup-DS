@@ -1,5 +1,6 @@
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -27,22 +28,24 @@ module.exports = {
                             || interaction.guild.channels.cache.find(c => c.name.toLowerCase().includes('chat') && c.isTextBased());
 
         if (!chatChannel) {
-            return interaction.reply({
-                content: `❌ No pude encontrar el canal principal del servidor para enviar el mensaje.`,
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Canal no encontrado',
+                description: 'No pude encontrar el canal principal del servidor para enviar el mensaje.',
+                tone: 'error',
+            }));
         }
 
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         try {
-            // Crear el Embed ultra resaltante para el mensaje anónimo
-            const embed = new EmbedBuilder()
-                .setColor(0x000000) // Color negro o muy oscuro para darle misterio
-                .setAuthor({ name: '🕵️ ALGUIEN HA ENVIADO UN MENSAJE ANÓNIMO' })
-                .setDescription(`\n\n# "${texto}"\n\n`) // Markdown h1 para que se vea gigante y resaltante
-                .setFooter({ text: 'ProphetBot - Sistema de Confesiones Anónimas' })
-                .setTimestamp();
+            // Crear el Embed resaltante para el mensaje anónimo
+            const embed = makeEmbed({
+                title: '🕵️ Alguien ha enviado un mensaje anónimo',
+                color: 0x1F1B24,
+                description: `\n# "${texto}"\n`,
+                footer: 'Mensajes Anónimos',
+                timestamp: true,
+            });
 
             // Mensaje final (si hay usuario, lo mencionamos fuera del embed para que llegue la noti)
             const payload = { embeds: [embed] };
@@ -54,32 +57,42 @@ module.exports = {
             await chatChannel.send(payload);
 
             // ====== SISTEMA DE LOGS ======
-            // "en logs debe salir todo" -> Registramos silenciosamente quién lo envió para el Staff
             const logsChannelId = config.CHANNELS.LOGS;
             const logsChannel = interaction.guild.channels.cache.get(logsChannelId)
                                 || interaction.guild.channels.cache.find(c => c.name.toLowerCase().includes('log') && c.isTextBased());
-            
+
             if (logsChannel) {
-                const logEmbed = new EmbedBuilder()
-                    .setColor(config.COLORES.WARN || 0xFFB74D)
-                    .setAuthor({ name: '📝 Log de Mensaje Anónimo', iconURL: interaction.user.displayAvatarURL() })
-                    .setDescription(`**Autor:** ${interaction.user} (\`${interaction.user.tag}\`)\n**Destinatario:** ${usuario ? usuario : 'Nadie (Chat General)'}\n\n**Mensaje Enviado:**\n\`\`\`\n${texto}\n\`\`\``)
-                    .setFooter({ text: `User ID: ${interaction.user.id}` })
-                    .setTimestamp();
-                await logsChannel.send({ embeds: [logEmbed] }).catch(() => {}); // Evitamos que falle si falta el canal de logs
+                const logEmbed = makeEmbed({
+                    title: '📝 Log de Mensaje Anónimo',
+                    iconURL: interaction.user.displayAvatarURL(),
+                    tone: 'warning',
+                    description: `**Autor:** ${interaction.user} (\`${interaction.user.tag}\`)\n**Destinatario:** ${usuario ? usuario : 'Nadie (Chat General)'}\n\n**Mensaje Enviado:**\n\`\`\`\n${texto}\n\`\`\``,
+                    footer: `User ID: ${interaction.user.id}`,
+                    timestamp: true,
+                });
+                await logsChannel.send({ embeds: [logEmbed] }).catch(() => {});
             }
-            // =============================
 
             // Confirmar al usuario de forma privada
-            const confirmEmbed = new EmbedBuilder()
-                .setColor(config.COLORES.SUCCESS || 0x69F0AE)
-                .setDescription(`> ✅ **¡Tu mensaje anónimo fue enviado al chat!**\n> Podés ir a verlo a <#${chatChannel.id}>.\n> *Tu identidad no aparece en el mensaje público, pero el Staff conserva un registro de seguridad.*`);
+            const confirmEmbed = makeEmbed({
+                title: 'Mensaje anónimo enviado',
+                tone: 'success',
+                description:
+                    `Tu mensaje ya fue publicado en <#${chatChannel.id}>.\n` +
+                    '*Tu identidad no aparece en el mensaje público, pero el Staff conserva un registro de seguridad.*',
+                footer: 'Mensajes Anónimos',
+            });
 
             return interaction.editReply({ embeds: [confirmEmbed] });
         } catch (err) {
             console.error('[Anonimo] Error ejecutando comando:', err);
             return interaction.editReply({
-                content: `❌ Ocurrió un error al intentar enviar el mensaje: Los detalles se registraron para el Staff.`
+                embeds: [makeEmbed({
+                    title: 'No se pudo enviar',
+                    description: 'Ocurrió un error al intentar enviar el mensaje. Los detalles se registraron para el Staff.',
+                    tone: 'error',
+                    footer: 'Mensajes Anónimos',
+                })],
             });
         }
     }

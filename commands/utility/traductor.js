@@ -1,6 +1,6 @@
 // ═══ COMANDO: /traductor ═══
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const config = require('../../config');
+const { SlashCommandBuilder } = require('discord.js');
+const { makeEmbed } = require('../../utils/discordUI');
 
 const IDIOMAS = [
     { name: '🇦🇷 Español', value: 'es' },
@@ -88,17 +88,19 @@ module.exports = {
             const destinoName = LANG_NAMES[destino] || destino.toUpperCase();
 
             await interaction.editReply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.INFO || 0x42A5F5)
-                    .setAuthor({ name: '🌐  Traductor · Prophet Bot', iconURL: interaction.user.displayAvatarURL() })
-                    .addFields(
+                embeds: [makeEmbed({
+                    title: '🌐 Traductor · Prophet Bot',
+                    iconURL: interaction.user.displayAvatarURL(),
+                    tone: 'info',
+                    description: `Traducción de **${origenName}** a **${destinoName}**.`,
+                    fields: [
                         {
-                            name: `${origenFlag}  Texto original (${origenName})`,
+                            name: `${origenFlag} Texto original (${origenName})`,
                             value: `\`\`\`\n${texto.slice(0, 400)}\n\`\`\``,
                             inline: false
                         },
                         {
-                            name: `${destinoFlag}  Traducción (${destinoName})`,
+                            name: `${destinoFlag} Traducción (${destinoName})`,
                             value: `\`\`\`\n${traduccion.slice(0, 400)}\n\`\`\``,
                             inline: false
                         },
@@ -112,24 +114,22 @@ module.exports = {
                             value: `${origenName} → ${destinoName}`,
                             inline: true
                         }
-                    )
-                    .setFooter({ text: `Fuente: MyMemory API  ·  ${interaction.user.username}  ·  Prophet Bot` })
-                    .setTimestamp()
-                ]
+                    ],
+                    footer: `Fuente: MyMemory API · ${interaction.user.username}`,
+                    timestamp: true,
+                })]
             });
 
-        } catch (err) {
+        } catch {
             await interaction.editReply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.ERROR || 0xEF5350)
-                    .setAuthor({ name: '🌐  Traductor · Error' })
-                    .setDescription(
-                        `> ❌ **No pude traducir el texto.**\n` +
-                        `> *${err.message}*\n\n` +
-                        `> 💡 Verificá que el texto no sea vacío y volvé a intentarlo.`
-                    )
-                    .setFooter({ text: 'Prophet Bot  ·  Fuente: MyMemory API (gratis)' })
-                ]
+                embeds: [makeEmbed({
+                    title: '🌐 Traductor · Error',
+                    tone: 'error',
+                    description:
+                        `> ❌ **No pude traducir el texto.**\n\n` +
+                        `> 💡 Verificá que el texto no esté vacío y volvé a intentarlo.`,
+                    footer: 'Fuente: MyMemory API (gratis)',
+                })]
             });
         }
     }

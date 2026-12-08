@@ -3,8 +3,9 @@
 //  Estadísticas de League of Legends
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const riot = require('../../modules/riotIntegration');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -46,10 +47,11 @@ module.exports = {
         const apiKey = process.env.RIOT_API_KEY;
 
         if (!apiKey) {
-            return interaction.reply({ 
-                content: '❌ La integración de Riot Games no está configurada.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Riot Games no disponible',
+                description: 'La integración de Riot Games no está configurada en este servidor.',
+                tone: 'warning',
+            }));
         }
 
         switch (subcommand) {
@@ -84,15 +86,23 @@ async function handleVincular(interaction, apiKey) {
     );
 
     if (!result.success) {
-        return interaction.editReply({ content: `❌ ${result.error}` });
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'No se pudo vincular LoL',
+                description: result.error,
+                tone: 'error',
+                footer: 'Gaming · League of Legends',
+            })],
+        });
     }
 
-    const embed = new EmbedBuilder()
-        .setColor(0xC89B3C)
-        .setTitle(' League of Legends vinculado')
-        .setDescription(`Tu cuenta **${result.gameName}#${result.tagLine}** fue vinculada correctamente.`)
-        .addFields({ name: 'Región', value: region.toUpperCase(), inline: true })
-        .setFooter({ text: 'Usa /lol stats para ver tus estadísticas' });
+    const embed = makeEmbed({
+        title: 'League of Legends vinculado',
+        description: `Tu cuenta **${result.gameName}#${result.tagLine}** fue vinculada correctamente.`,
+        color: 0xC89B3C,
+        fields: [{ name: 'Región', value: region.toUpperCase(), inline: true }],
+        footer: 'Usá /lol stats para ver tus estadísticas',
+    });
 
     return interaction.editReply({ embeds: [embed] });
 }
@@ -107,12 +117,20 @@ async function handleStats(interaction, apiKey) {
         // Buscar por nombre#tag
         const [name, tag] = invocadorInput.split('#');
         if (!name || !tag) {
-            return interaction.reply({ content: '❌ Formato inválido. Usa: Nombre#Tag', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Formato inválido',
+                description: 'Indicá el invocador con el formato **Nombre#Tag**.',
+                tone: 'warning',
+            }));
         }
 
         const riotAccount = await riot.getAccountByRiotId(name, tag, apiKey);
         if (riotAccount.error) {
-            return interaction.reply({ content: `❌ ${riotAccount.error}`, ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Invocador no encontrado',
+                description: riotAccount.error,
+                tone: 'error',
+            }));
         }
 
         account = {
@@ -127,12 +145,13 @@ async function handleStats(interaction, apiKey) {
         account = riot.getLinkedAccount(userId, interaction.guildId, 'lol');
 
         if (!account) {
-            return interaction.reply({ 
-                content: discordUser 
-                    ? `❌ ${discordUser.username} no tiene una cuenta de LoL vinculada.`
-                    : '❌ No tienes una cuenta de LoL vinculada. Usa `/lol vincular` primero.',
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Cuenta sin vincular',
+                description: discordUser
+                    ? `${discordUser.username} no tiene una cuenta de LoL vinculada.`
+                    : 'No tenés una cuenta de LoL vinculada. Usá `/lol vincular` primero.',
+                tone: 'warning',
+            }));
         }
     }
 
@@ -141,7 +160,14 @@ async function handleStats(interaction, apiKey) {
     const embed = await riot.generateLoLStatsEmbed(account, apiKey);
 
     if (embed.error) {
-        return interaction.editReply({ content: `❌ ${embed.error}` });
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'No pudimos cargar las estadísticas',
+                description: embed.error,
+                tone: 'error',
+                footer: 'Gaming · League of Legends',
+            })],
+        });
     }
 
     // Botón para ver partidas
@@ -164,10 +190,11 @@ async function handlePartidas(interaction, apiKey) {
     const account = riot.getLinkedAccount(userId, interaction.guildId, 'lol');
 
     if (!account) {
-        return interaction.reply({ 
-            content: '❌ No tienes una cuenta de LoL vinculada. Usa `/lol vincular` primero.',
-            ephemeral: true 
-        });
+        return interaction.reply(notice({
+            title: 'Cuenta sin vincular',
+            description: 'No tenés una cuenta de LoL vinculada. Usá `/lol vincular` primero.',
+            tone: 'warning',
+        }));
     }
 
     await interaction.deferReply();
@@ -175,7 +202,14 @@ async function handlePartidas(interaction, apiKey) {
     const embed = await riot.generateMatchHistoryEmbed(account, apiKey);
 
     if (embed.error) {
-        return interaction.editReply({ content: `❌ ${embed.error}` });
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'Sin historial disponible',
+                description: embed.error,
+                tone: 'error',
+                footer: 'Gaming · League of Legends',
+            })],
+        });
     }
 
     return interaction.editReply({ embeds: [embed] });
@@ -185,8 +219,15 @@ async function handleDesvincular(interaction) {
     const deleted = riot.unlinkRiotAccount(interaction.user.id, interaction.guildId, 'lol');
 
     if (deleted) {
-        return interaction.reply({ content: '✅ Tu cuenta de LoL fue desvinculada.', ephemeral: true });
-    } else {
-        return interaction.reply({ content: '❌ No tenías una cuenta de LoL vinculada.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Cuenta desvinculada',
+            description: 'Tu cuenta de League of Legends fue desvinculada correctamente.',
+            tone: 'success',
+        }));
     }
+    return interaction.reply(notice({
+        title: 'Sin cuenta vinculada',
+        description: 'No tenías una cuenta de LoL vinculada.',
+        tone: 'info',
+    }));
 }

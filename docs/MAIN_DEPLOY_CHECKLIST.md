@@ -34,11 +34,8 @@ esta copia. No mezclar archivos `.env` ni bases reales en el checkout de ensayo.
 - [ ] Última GitHub Action del SHA exacto: instalación npm, comprobación de
       sintaxis y todas las pruebas en verde.
 - [ ] Resolver o aceptar documentadamente dependencias vulnerables.
-- [ ] Comprobar que los 4 gitlinks sin `.gitmodules` (issue #5) no sean
-      necesarios o restaurarlos desde repositorios y licencias verificadas.
 - [ ] Revisar configuración real sin mostrar valores privados: DISCORD_TOKEN,
-      GUILD_ID, Server Members Intent, Message Content Intent, OAuth Activity,
-      DISCORD_CLIENT_ID/SECRET, GAMES_INTERNAL_SECRET >=32 bytes, DATABASE,
+      GUILD_ID, Server Members Intent, Message Content Intent, DATABASE,
       Lavalink credentials/puertos, reverse proxy, HTTPS.
 - [ ] Probar `/probar-notificaciones` y eventos reales de entrada/salida
       en Discord de ensayo, incluyendo adjuntos y permisos de canal.
@@ -75,7 +72,7 @@ npm run deploy
 pm2 list
 ```
 
-`npm run deploy` instala dependencias, valida y recarga los cuatro servicios,
+`npm run deploy` instala dependencias, valida y recarga los tres servicios (`ProphetLavalink`, `ProphetMusic`, `ProphetBot`),
 monitorea endpoints y tiene rollback de checkout ante fallos. **El rollback
 de checkout no restaura automáticamente cambios de DB, migraciones, secrets
 ni servicios externos**; son necesarios backups y ensayo de restauración.

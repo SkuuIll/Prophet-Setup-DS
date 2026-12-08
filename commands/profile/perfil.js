@@ -3,9 +3,10 @@
 //  Muestra el perfil avanzado del usuario
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { stmts } = require('../../database');
 const { getProfileCardData, formatProfileEmbed } = require('../../modules/profileSystem');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -119,7 +120,14 @@ async function handleViewProfile(interaction, targetUser, member) {
 
     const profile = getProfileCardData(targetUser.id);
     if (!profile) {
-        return interaction.editReply('❌ No se encontró el perfil. Intenta enviar un mensaje primero.');
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'Perfil sin actividad',
+                description: 'No se encontró el perfil todavía. Enviá un mensaje en el servidor para registrarlo.',
+                tone: 'warning',
+                footer: 'Perfil',
+            })],
+        });
     }
 
     const embed = formatProfileEmbed(profile, member);
@@ -151,8 +159,13 @@ async function handleViewBadges(interaction, targetUser, member) {
 
     if (badges.length === 0) {
         return interaction.editReply({
-            content: `${targetUser.id === interaction.user.id ? 'Todavía no tienes' : 'Este usuario no tiene'} badges desbloqueados.`,
-            ephemeral: true
+            embeds: [makeEmbed({
+                title: `Badges de ${member.displayName}`,
+                description: `${targetUser.id === interaction.user.id ? 'Todavía no tenés' : 'Este usuario no tiene'} badges desbloqueados.`,
+                tone: 'info',
+                iconURL: member.user.displayAvatarURL({ size: 128 }),
+                footer: 'Perfil · Badges',
+            })],
         });
     }
 
@@ -164,18 +177,15 @@ async function handleViewBadges(interaction, targetUser, member) {
         legendary: '🟡',
     };
 
-    const embed = new EmbedBuilder()
-        .setColor(0xBB86FC)
-        .setAuthor({
-            name: `Badges de ${member.displayName}`,
-            iconURL: member.user.displayAvatarURL({ dynamic: true })
-        })
-        .setDescription(
-            badges.slice(0, 15).map(b =>
-                `${b.icon} **${b.name}** ${rarityEmojis[b.rarity] || ''}\n└ ${b.description}`
-            ).join('\n\n')
-        )
-        .setFooter({ text: `${badges.length} badges desbloqueados` });
+    const embed = makeEmbed({
+        title: `Badges de ${member.displayName}`,
+        iconURL: member.user.displayAvatarURL({ size: 128 }),
+        tone: 'primary',
+        description: badges.slice(0, 15).map(b =>
+            `${b.icon} **${b.name}** ${rarityEmojis[b.rarity] || ''}\n└ ${b.description}`
+        ).join('\n\n'),
+        footer: `${badges.length} badges desbloqueados`,
+    });
 
     await interaction.editReply({ embeds: [embed] });
 }
@@ -186,16 +196,10 @@ async function handleViewAchievements(interaction, targetUser, member) {
     const achievements = stmts.getUserAchievements(targetUser.id);
     const completed = achievements.filter(a => a.completed_at);
     const inProgress = achievements.filter(a => !a.completed_at);
-
-    const embed = new EmbedBuilder()
-        .setColor(0xBB86FC)
-        .setAuthor({
-            name: `Logros de ${member.displayName}`,
-            iconURL: member.user.displayAvatarURL({ dynamic: true })
-        });
+    const fields = [];
 
     if (completed.length > 0) {
-        embed.addFields({
+        fields.push({
             name: `✅ Completados (${completed.length})`,
             value: completed.slice(0, 10).map(a => `• **${a.name}** - ${a.description}`).join('\n'),
             inline: false
@@ -207,16 +211,23 @@ async function handleViewAchievements(interaction, targetUser, member) {
             const percent = Math.round((a.progress / 100) * 100);
             return `• **${a.name}** (${percent}%)`;
         }).join('\n');
-        embed.addFields({
+        fields.push({
             name: `🔄 En Progreso (${inProgress.length})`,
             value: progressText,
             inline: false
         });
     }
 
-    if (completed.length === 0 && inProgress.length === 0) {
-        embed.setDescription('No hay logros registrados todavía. ¡Sigue participando!');
-    }
+    const embed = makeEmbed({
+        title: `Logros de ${member.displayName}`,
+        iconURL: member.user.displayAvatarURL({ size: 128 }),
+        tone: 'primary',
+        description: fields.length === 0
+            ? 'No hay logros registrados todavía. ¡Seguí participando!'
+            : `Resumen de logros de **${member.displayName}**.`,
+        fields,
+        footer: 'Perfil · Logros',
+    });
 
     await interaction.editReply({ embeds: [embed] });
 }
@@ -226,13 +237,7 @@ async function handleViewQuests(interaction, targetUser, member) {
 
     const activeQuests = stmts.getUserActiveQuests(targetUser.id);
     const completedQuests = stmts.getUserCompletedQuests(targetUser.id, 10);
-
-    const embed = new EmbedBuilder()
-        .setColor(0xBB86FC)
-        .setAuthor({
-            name: `Misiones de ${member.displayName}`,
-            iconURL: member.user.displayAvatarURL({ dynamic: true })
-        });
+    const fields = [];
 
     if (activeQuests.length > 0) {
         const questText = activeQuests.map(q => {
@@ -242,7 +247,7 @@ async function handleViewQuests(interaction, targetUser, member) {
             return `**${q.name}**\n└ ${progressBar} ${progress}%\n└ 🎁 ${q.reward_xp} XP · ${q.reward_coins} monedas\n└ ⏰ Expira: ${expires}`;
         }).join('\n\n');
 
-        embed.addFields({
+        fields.push({
             name: `🎯 Misiones Activas (${activeQuests.length})`,
             value: questText,
             inline: false
@@ -253,16 +258,23 @@ async function handleViewQuests(interaction, targetUser, member) {
         const completedText = completedQuests.slice(0, 5).map(q =>
             `✅ **${q.name}** - ${q.reward_xp} XP`
         ).join('\n');
-        embed.addFields({
+        fields.push({
             name: '✅ Completadas Recientemente',
             value: completedText,
             inline: false
         });
     }
 
-    if (activeQuests.length === 0 && completedQuests.length === 0) {
-        embed.setDescription('No tienes misiones activas. ¡Usa `/perfil misiones` mañana para nuevas misiones diarias!');
-    }
+    const embed = makeEmbed({
+        title: `Misiones de ${member.displayName}`,
+        iconURL: member.user.displayAvatarURL({ size: 128 }),
+        tone: 'primary',
+        description: fields.length === 0
+            ? 'No tenés misiones activas. Usá `/misiones diarias` para obtener nuevas misiones.'
+            : `Estado de misiones de **${member.displayName}**.`,
+        fields,
+        footer: 'Perfil · Misiones',
+    });
 
     // Botón para reclamar recompensas
     const unclaimedQuests = completedQuests.filter(q => !q.claimed);
@@ -285,10 +297,11 @@ async function handleViewQuests(interaction, targetUser, member) {
 async function handlePreferences(interaction, targetUser) {
     // Solo el propio usuario puede cambiar sus preferencias
     if (targetUser.id !== interaction.user.id) {
-        return interaction.reply({
-            content: '❌ Solo puedes cambiar tus propias preferencias.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Acción no permitida',
+            description: 'Solo podés cambiar tus propias preferencias.',
+            tone: 'error',
+        }));
     }
 
     const timezone = interaction.options.getString('timezone');
@@ -302,49 +315,59 @@ async function handlePreferences(interaction, targetUser) {
 
     if (Object.keys(updates).length > 0) {
         stmts.setMultipleUserPreferences(targetUser.id, updates);
-        await interaction.reply({
-            content: `✅ Preferencias actualizadas:\n${Object.entries(updates).map(([k, v]) => `• ${k}: ${v}`).join('\n')}`,
-            ephemeral: true
-        });
-    } else {
-        const prefs = stmts.getUserPreferences(targetUser.id);
-        const embed = new EmbedBuilder()
-            .setColor(0xBB86FC)
-            .setTitle('⚙️ Tus Preferencias')
-            .addFields(
-                { name: '🌍 Zona Horaria', value: prefs.timezone, inline: true },
-                { name: '🌐 Idioma', value: prefs.language, inline: true },
-                { name: '🤖 IA Habilitada', value: prefs.ai_enabled ? 'Sí' : 'No', inline: true },
-                { name: '🔔 Notificaciones', value: prefs.notifications_enabled ? 'Sí' : 'No', inline: true },
-            );
-
-        await interaction.reply({ embeds: [embed], ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Preferencias actualizadas',
+            description: Object.entries(updates).map(([k, v]) => `• **${k}:** ${v}`).join('\n'),
+            tone: 'success',
+            footer: 'Perfil · Preferencias',
+        }));
     }
+
+    const prefs = stmts.getUserPreferences(targetUser.id);
+    const embed = makeEmbed({
+        title: '⚙️ Tus Preferencias',
+        description: 'Configuración actual de tu perfil.',
+        tone: 'primary',
+        fields: [
+            { name: '🌍 Zona Horaria', value: prefs.timezone, inline: true },
+            { name: '🌐 Idioma', value: prefs.language, inline: true },
+            { name: '🤖 IA Habilitada', value: prefs.ai_enabled ? 'Sí' : 'No', inline: true },
+            { name: '🔔 Notificaciones', value: prefs.notifications_enabled ? 'Sí' : 'No', inline: true },
+        ],
+        footer: 'Perfil · Preferencias',
+    });
+
+    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
 }
 
 async function handleColor(interaction, targetUser) {
     if (targetUser.id !== interaction.user.id) {
-        return interaction.reply({
-            content: '❌ Solo puedes cambiar tu propio color de perfil.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Acción no permitida',
+            description: 'Solo podés cambiar tu propio color de perfil.',
+            tone: 'error',
+        }));
     }
 
     const color = interaction.options.getString('color');
 
     // Validar formato hexadecimal
     if (!/^#[0-9A-Fa-f]{6}$/.test(color)) {
-        return interaction.reply({
-            content: '❌ El color debe ser un código hexadecimal válido (ej: #BB86FC)',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Color inválido',
+            description: 'El color debe ser un código hexadecimal válido (por ejemplo `#BB86FC`).',
+            tone: 'warning',
+        }));
     }
 
     stmts.setProfileColor(targetUser.id, color);
 
-    const embed = new EmbedBuilder()
-        .setColor(color)
-        .setDescription(`✅ Color de perfil actualizado a **${color}**`);
+    const embed = makeEmbed({
+        title: 'Color actualizado',
+        description: `✅ Tu color de perfil ahora es **${color}**.`,
+        color: parseInt(color.slice(1), 16),
+        footer: 'Perfil · Personalización',
+    });
 
-    await interaction.reply({ embeds: [embed], ephemeral: true });
+    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
 }

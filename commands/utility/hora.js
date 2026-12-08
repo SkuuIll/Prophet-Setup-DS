@@ -3,7 +3,8 @@
 // Hora mundial con conversión de zonas horarias
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 const TIMEZONES = {
     'argentina': 'America/Argentina/Buenos_Aires',
@@ -51,54 +52,62 @@ module.exports = {
         const zonaInput = interaction.options.getString('zona');
         const comparar = interaction.options.getBoolean('comparar') ?? false;
 
-        const embed = new EmbedBuilder()
-            .setColor(0x7C4DFF)
-            .setTimestamp();
-
         if (zonaInput) {
             // Buscar zona horaria
             const tzKey = zonaInput.toLowerCase().replace(/[\s-]/g, '_');
             const timezone = TIMEZONES[tzKey] || TIMEZONES[zonaInput.toLowerCase()];
-            
+
             if (!timezone) {
-                return interaction.reply({ 
-                    content: `❌ No encontré la zona horaria **"${zonaInput}"**.\nProbá con: argentina, españa, mexico, new_york, tokyo, etc.`,
-                    ephemeral: true 
-                });
+                return interaction.reply(notice({
+                    title: 'Zona horaria no encontrada',
+                    description: `No encontré la zona horaria **"${zonaInput}"**.\nProbá con: \`argentina\`, \`españa\`, \`mexico\`, \`new_york\`, \`tokyo\`, etc.`,
+                    tone: 'warning',
+                }));
             }
 
             const time = getTimeInZone(timezone);
-            
-            embed.setTitle(`🕐 Hora en ${zonaInput}`)
-                .addFields(
-                    { name: '⏰ Hora', value: `**${time.time}**`, inline: true },
-                    { name: '📅 Fecha', value: `**${time.date}**`, inline: true },
-                    { name: '🌍 Zona', value: `\`${timezone}\``, inline: true }
-                );
+            const fields = [
+                { name: '⏰ Hora', value: `**${time.time}**`, inline: true },
+                { name: '📅 Fecha', value: `**${time.date}**`, inline: true },
+                { name: '🌍 Zona', value: `\`${timezone}\``, inline: true }
+            ];
 
             if (comparar) {
-                embed.addFields({ name: '\u200B', value: '**🌍 Otras ciudades:**' });
                 for (const city of POPULAR_CITIES) {
                     const cityTime = getTimeInZone(city.tz);
-                    embed.addFields({ 
-                        name: `${city.flag} ${city.name}`, 
-                        value: `${cityTime.time}`, 
-                        inline: true 
+                    fields.push({
+                        name: `${city.flag} ${city.name}`,
+                        value: `${cityTime.time}`,
+                        inline: true
                     });
                 }
             }
-        } else {
-            // Mostrar hora en múltiples ciudades
-            embed.setTitle('🕐 Hora Mundial');
-            
-            const rows = [];
-            for (const city of POPULAR_CITIES) {
-                const time = getTimeInZone(city.tz);
-                rows.push(`${city.flag} **${city.name}**: ${time.time} - ${time.dateShort}`);
-            }
-            
-            embed.setDescription(rows.join('\n'));
+
+            const embed = makeEmbed({
+                title: `🕐 Hora en ${zonaInput}`,
+                description: `Hora actual en **${timezone}**.`,
+                tone: 'primary',
+                fields,
+                footer: 'Reloj mundial',
+                timestamp: true,
+            });
+            return interaction.reply({ embeds: [embed] });
         }
+
+        // Mostrar hora en múltiples ciudades
+        const rows = [];
+        for (const city of POPULAR_CITIES) {
+            const time = getTimeInZone(city.tz);
+            rows.push(`${city.flag} **${city.name}**: ${time.time} - ${time.dateShort}`);
+        }
+
+        const embed = makeEmbed({
+            title: '🕐 Hora Mundial',
+            description: rows.join('\n'),
+            tone: 'primary',
+            footer: 'Reloj mundial',
+            timestamp: true,
+        });
 
         return interaction.reply({ embeds: [embed] });
     },

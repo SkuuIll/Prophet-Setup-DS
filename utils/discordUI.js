@@ -15,17 +15,37 @@ function safeText(text, max = 4096) {
     return content.length > max ? content.slice(0, max - 1) + '…' : content;
 }
 
-function makeEmbed({ title, description, tone = 'primary', footer, iconURL, fields = [] } = {}) {
+function makeEmbed({
+    title,
+    description,
+    tone = 'primary',
+    color,
+    footer,
+    iconURL,
+    url,
+    thumbnail,
+    image,
+    timestamp = false,
+    fields = [],
+} = {}) {
     const embed = new EmbedBuilder()
-        .setColor(PALETTE[tone] || PALETTE.primary)
+        .setColor(color ?? PALETTE[tone] ?? PALETTE.primary)
         .setDescription(safeText(description || 'Sin información disponible.'));
     if (title) {
         const heading = safeText(title, 256);
+        const safeUrl = url && /^https?:\/\//.test(url) ? url : undefined;
         if (iconURL && /^https?:\/\//.test(iconURL)) {
-            embed.setAuthor({ name: heading, iconURL });
+            embed.setAuthor({ name: heading, iconURL, ...(safeUrl ? { url: safeUrl } : {}) });
         } else {
             embed.setTitle(heading);
+            if (safeUrl) embed.setURL(safeUrl);
         }
+    }
+    if (thumbnail && /^(?:https?|attachment):\/\//.test(thumbnail)) {
+        embed.setThumbnail(thumbnail);
+    }
+    if (image && /^(?:https?|attachment):\/\//.test(image)) {
+        embed.setImage(image);
     }
     if (Array.isArray(fields) && fields.length) {
         embed.addFields(fields.slice(0, 25).map(field => ({
@@ -35,12 +55,13 @@ function makeEmbed({ title, description, tone = 'primary', footer, iconURL, fiel
         })));
     }
     embed.setFooter({ text: safeText(footer ? 'Prophet Gaming · ' + footer : 'Prophet Gaming', 2048) });
+    if (timestamp) embed.setTimestamp(timestamp === true ? undefined : timestamp);
     return embed;
 }
 
-function notice({ title, description, tone = 'info', privateReply = true, iconURL } = {}) {
+function notice({ title, description, tone = 'info', privateReply = true, iconURL, footer, fields = [] } = {}) {
     return {
-        embeds: [makeEmbed({ title, description, tone, iconURL })],
+        embeds: [makeEmbed({ title, description, tone, iconURL, footer, fields })],
         ...(privateReply ? { flags: MessageFlags.Ephemeral } : {}),
     };
 }

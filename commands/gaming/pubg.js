@@ -1,7 +1,7 @@
 // ═══ COMANDO: /pubg — Con menú interactivo completo ═══
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, ComponentType } = require('discord.js');
-const config = require('../../config');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
 const pubgApi = require('../../modules/pubgApi');
+const { makeEmbed } = require('../../utils/discordUI');
 
 const MODE_LABELS = {
     'solo': '🎯 Solo TPP', 'solo-fpp': '🎯 Solo FPP',
@@ -94,12 +94,13 @@ module.exports = {
 
                 if (availableModes.length === 0) {
                     return interaction.editReply({
-                        embeds: [new EmbedBuilder()
-                            .setColor(config.COLORES.WARN)
-                            .setAuthor({ name: 'PUBG Stats', iconURL: PUBG_LOGO })
-                            .setDescription(`> ⚠️ **${player.name}** no tiene partidas en ningún modo.`)
-                            .setFooter({ text: 'Prophet Bot  ·  PUBG Stats' })
-                        ]
+                        embeds: [makeEmbed({
+                            title: 'PUBG Stats',
+                            description: `**${player.name}** no tiene partidas en ningún modo.`,
+                            tone: 'warning',
+                            iconURL: PUBG_LOGO,
+                            footer: 'Gaming · PUBG Stats',
+                        })],
                     });
                 }
                 [activeMode, modeStats] = availableModes[0];
@@ -190,13 +191,14 @@ module.exports = {
 
                         if (player.recentMatches.length === 0) {
                             await i.update({
-                                embeds: [new EmbedBuilder()
-                                    .setColor(config.COLORES.WARN)
-                                    .setAuthor({ name: `${player.name}  ·  Partidas`, iconURL: PUBG_LOGO })
-                                    .setDescription('> ⚠️ No hay partidas recientes (datos se retienen 14 días).')
-                                    .setFooter({ text: 'Prophet Bot  ·  PUBG Stats' })
-                                    .setTimestamp()
-                                ],
+                                embeds: [makeEmbed({
+                                    title: `${player.name} · Partidas`,
+                                    description: 'No hay partidas recientes (los datos se retienen 14 días).',
+                                    tone: 'warning',
+                                    iconURL: PUBG_LOGO,
+                                    footer: 'Gaming · PUBG Stats',
+                                    timestamp: true,
+                                })],
                                 components: buildComponents(session),
                             });
                             return;
@@ -216,10 +218,13 @@ module.exports = {
 
                         if (!session.matchPreviews.length) {
                             await i.editReply({
-                                embeds: [new EmbedBuilder().setColor(config.COLORES.WARN)
-                                    .setDescription('> ⚠️ No se pudieron cargar las partidas.')
-                                    .setFooter({ text: 'Prophet Bot  ·  PUBG Stats' })
-                                ],
+                                embeds: [makeEmbed({
+                                    title: `${player.name} · Partidas`,
+                                    description: 'No se pudieron cargar las partidas recientes.',
+                                    tone: 'warning',
+                                    iconURL: PUBG_LOGO,
+                                    footer: 'Gaming · PUBG Stats',
+                                })],
                                 components: buildComponents(session),
                             });
                             return;
@@ -305,13 +310,14 @@ module.exports = {
                 'RATE_LIMITED': '> ⏳ Rate limit. Esperá **1 minuto**.',
             };
             await interaction.editReply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.ERROR)
-                    .setAuthor({ name: 'PUBG Stats  ·  Error', iconURL: PUBG_LOGO })
-                    .setDescription(msgs[error.message] || `> ❌ \`Los detalles se registraron para el Staff.\``)
-                    .setFooter({ text: 'Prophet Bot  ·  PUBG Stats' })
-                    .setTimestamp()
-                ]
+                embeds: [makeEmbed({
+                    title: 'PUBG Stats · Error',
+                    description: msgs[error.message] || 'No se pudieron consultar las estadísticas de PUBG. Los detalles se registraron para el Staff.',
+                    tone: 'error',
+                    iconURL: PUBG_LOGO,
+                    footer: 'Gaming · PUBG Stats',
+                    timestamp: true,
+                })],
             });
         }
     }
@@ -402,23 +408,22 @@ function buildStatsEmbed(session) {
     const wr = parseFloat(s.winRate || 0);
     const hs = parseFloat(s.headshotRate || 0);
 
-    return new EmbedBuilder()
-        .setColor(0xF2A900)
-        .setAuthor({ name: player.name, iconURL: PUBG_LOGO })
-        .setThumbnail(PUBG_LOGO)
-        .setDescription(
-            `╔══════════════════════════════╗\n` +
-            `║  ${platLabel}  ·  ${modeLabel}\n` +
-            `╚══════════════════════════════╝\n\n` +
+    return makeEmbed({
+        title: player.name,
+        color: 0xF2A900,
+        iconURL: PUBG_LOGO,
+        thumbnail: PUBG_LOGO,
+        image: PUBG_BANNER,
+        description:
+            `> ${platLabel}  ·  ${modeLabel}\n` +
             `> 🎮 **${s.roundsPlayed.toLocaleString()}** partidas  ·  📅 **${s.daysActive}** días\n\n` +
             `> **K/D:** \`${progressBar(kd, 4)}\` **${s.kdRatio}**\n` +
             `> **Win%:** \`${progressBar(wr, 20)}\` **${s.winRate}%**\n` +
             `> **HS%:** \`${progressBar(hs, 60)}\` **${s.headshotRate}%**\n` +
-            `> **Top10:** \`${progressBar(parseFloat(s.top10Rate), 50)}\` **${s.top10Rate}%**`
-        )
-        .addFields(
+            `> **Top10:** \`${progressBar(parseFloat(s.top10Rate), 50)}\` **${s.top10Rate}%**`,
+        fields: [
             {
-                name: '```⚔️  C O M B A T E```',
+                name: '⚔️ Combate',
                 value: [
                     `╠ 🔪 **Kills:** \`${s.kills.toLocaleString()}\``,
                     `╠ 🎯 **Headshots:** \`${s.headshotKills.toLocaleString()}\``,
@@ -429,7 +434,7 @@ function buildStatsEmbed(session) {
                 inline: true,
             },
             {
-                name: '```📈  P R O M E D I O S```',
+                name: '📈 Promedios',
                 value: [
                     `╠ 🔪 **Kills/Partida:** \`${s.avgKills}\``,
                     `╠ 🤝 **Assists/Partida:** \`${s.avgAssists}\``,
@@ -440,12 +445,7 @@ function buildStatsEmbed(session) {
                 inline: true,
             },
             {
-                name: '\u200b',
-                value: '> ─────────── **📊 Detalles** ───────────',
-                inline: false,
-            },
-            {
-                name: '```🏆  V I C T O R I A S```',
+                name: '🏆 Victorias',
                 value: [
                     `╠ 🥇 **Wins:** \`${s.wins}\`  ·  🔟 **Top 10:** \`${s.top10s}\``,
                     `╠ 🤝 **Assists:** \`${s.assists}\`  ·  🔄 **Revives:** \`${s.revives}\``,
@@ -454,29 +454,31 @@ function buildStatsEmbed(session) {
                 inline: false,
             },
             {
-                name: '```🏃  M O V I M I E N T O```',
+                name: '🏃 Movimiento',
                 value: [
                     `╠ 🚶 **A pie:** \`${s.walkDistance} km\`  ·  🚗 **Vehículo:** \`${s.rideDistance} km\`  ·  🏊 **Nadar:** \`${s.swimDistance} km\``,
                     `╚ ⏱️ **Tiempo total:** \`${formatMinutes(s.timeSurvived)}\`  ·  💊 \`${s.heals}\` heals  ·  ⚡ \`${s.boosts}\` boosts`,
                 ].join('\n'),
                 inline: false,
             },
-        )
-        .setImage(PUBG_BANNER)
-        .setFooter({ text: `Prophet Bot  ·  PUBG Lifetime  ·  ${modeLabel}`, iconURL: PUBG_LOGO })
-        .setTimestamp();
+        ],
+        footer: `PUBG Lifetime · ${modeLabel}`,
+        timestamp: true,
+    });
 }
 
 function buildSeasonEmbed(session) {
-    const { player, platform, activeMode, seasonStats, seasonId } = session;
+    const { player, activeMode, seasonStats, seasonId } = session;
 
     if (!seasonStats || Object.keys(seasonStats).length === 0) {
-        return new EmbedBuilder()
-            .setColor(config.COLORES.WARN)
-            .setAuthor({ name: `${player.name}  ·  Temporada Actual`, iconURL: PUBG_LOGO })
-            .setDescription('> ⚠️ No hay datos de la temporada actual para este jugador.')
-            .setFooter({ text: 'Prophet Bot  ·  PUBG Season' })
-            .setTimestamp();
+        return makeEmbed({
+            title: `${player.name} · Temporada Actual`,
+            description: 'No hay datos de la temporada actual para este jugador.',
+            tone: 'warning',
+            iconURL: PUBG_LOGO,
+            footer: 'Gaming · PUBG Season',
+            timestamp: true,
+        });
     }
 
     // Usar el modo activo o el primero disponible
@@ -493,22 +495,20 @@ function buildSeasonEmbed(session) {
         .map(([m, v]) => `\`${MODE_SHORT[m] || m}\` (${v.roundsPlayed})`)
         .join(' · ');
 
-    return new EmbedBuilder()
-        .setColor(0x00BCD4)
-        .setAuthor({ name: `${player.name}  ·  Temporada Actual`, iconURL: PUBG_LOGO })
-        .setThumbnail(PUBG_LOGO)
-        .setDescription(
-            `╔══════════════════════════════╗\n` +
-            `║  📅 Temporada: \`${seasonId?.split('-').pop() || '??'}\`\n` +
-            `╚══════════════════════════════╝\n\n` +
+    return makeEmbed({
+        title: `${player.name} · Temporada Actual`,
+        color: 0x00BCD4,
+        iconURL: PUBG_LOGO,
+        thumbnail: PUBG_LOGO,
+        description:
+            `> 📅 **Temporada:** \`${seasonId?.split('-').pop() || '??'}\`\n` +
             `> **Modo:** ${modeLabel}  ·  **${s.roundsPlayed}** partidas\n` +
             `> Modos disponibles: ${modesAvail}\n\n` +
             `> **K/D:** \`${progressBar(kd, 4)}\` **${s.kdRatio}**\n` +
-            `> **Win%:** \`${progressBar(wr, 20)}\` **${s.winRate}%**`
-        )
-        .addFields(
+            `> **Win%:** \`${progressBar(wr, 20)}\` **${s.winRate}%**`,
+        fields: [
             {
-                name: '```⚔️  C O M B A T E```',
+                name: '⚔️ Combate',
                 value: [
                     `╠ 🔪 **Kills:** \`${s.kills}\`  ·  🤝 **Assists:** \`${s.assists}\``,
                     `╠ 🎯 **Headshots:** \`${s.headshotKills}\` (${s.headshotRate}%)`,
@@ -518,7 +518,7 @@ function buildSeasonEmbed(session) {
                 inline: true,
             },
             {
-                name: '```📈  P R O M E D I O S```',
+                name: '📈 Promedios',
                 value: [
                     `╠ 🔪 **Kills/Partida:** \`${s.avgKills}\``,
                     `╠ 💥 **Daño/Partida:** \`${s.avgDamage}\``,
@@ -528,16 +528,17 @@ function buildSeasonEmbed(session) {
                 inline: true,
             },
             {
-                name: '```🏆  R E S U L T A D O S```',
+                name: '🏆 Resultados',
                 value: [
                     `╠ 🥇 **Wins:** \`${s.wins}\`  ·  🔟 **Top 10:** \`${s.top10s}\``,
                     `╚ 🔄 **Revives:** \`${s.revives}\`  ·  💊 **Heals:** \`${s.heals}\``,
                 ].join('\n'),
                 inline: false,
             },
-        )
-        .setFooter({ text: `Prophet Bot  ·  PUBG Season  ·  ${modeLabel}`, iconURL: PUBG_LOGO })
-        .setTimestamp();
+        ],
+        footer: `PUBG Season · ${modeLabel}`,
+        timestamp: true,
+    });
 }
 
 function buildCompareEmbed(session) {
@@ -549,10 +550,12 @@ function buildCompareEmbed(session) {
         .slice(0, 6);
 
     if (modes.length === 0) {
-        return new EmbedBuilder()
-            .setColor(config.COLORES.WARN)
-            .setDescription('> ⚠️ No hay modos con datos para comparar.')
-            .setFooter({ text: 'Prophet Bot  ·  PUBG Stats' });
+        return makeEmbed({
+            title: `${player.name} · Comparación`,
+            description: 'No hay modos con datos para comparar.',
+            tone: 'warning',
+            footer: 'Gaming · PUBG Stats',
+        });
     }
 
     // Construir tabla comparativa
@@ -569,26 +572,23 @@ function buildCompareEmbed(session) {
         return `\`${name}│${rp}│${kd}│${wr}│${hs}│${dmg}\``;
     });
 
-    // Encontrar el "mejor" modo
     const bestKD = modes.reduce((a, b) => parseFloat(b[1].kdRatio) > parseFloat(a[1].kdRatio) ? b : a);
     const bestWR = modes.reduce((a, b) => parseFloat(b[1].winRate) > parseFloat(a[1].winRate) ? b : a);
     const mostPlayed = modes[0];
 
-    return new EmbedBuilder()
-        .setColor(0x9C27B0)
-        .setAuthor({ name: `${player.name}  ·  Comparación de Modos`, iconURL: PUBG_LOGO })
-        .setThumbnail(PUBG_LOGO)
-        .setDescription(
-            `╔══════════════════════════════════════╗\n` +
-            `║  🔄 Comparación entre modos de juego\n` +
-            `╚══════════════════════════════════════╝\n\n` +
+    return makeEmbed({
+        title: `${player.name} · Comparación de Modos`,
+        tone: 'primary',
+        iconURL: PUBG_LOGO,
+        thumbnail: PUBG_LOGO,
+        description:
             `${header}\n${separator}\n${rows.join('\n')}\n\n` +
             `> 🏆 **Mejor K/D:** ${MODE_SHORT[bestKD[0]] || bestKD[0]} (\`${bestKD[1].kdRatio}\`)\n` +
             `> 🥇 **Mejor Win%:** ${MODE_SHORT[bestWR[0]] || bestWR[0]} (\`${bestWR[1].winRate}%\`)\n` +
-            `> 🎮 **Más jugado:** ${MODE_SHORT[mostPlayed[0]] || mostPlayed[0]} (\`${mostPlayed[1].roundsPlayed}\` partidas)`
-        )
-        .setFooter({ text: `Prophet Bot  ·  PUBG Compare  ·  ${PLATFORM_LABELS[platform] || platform}`, iconURL: PUBG_LOGO })
-        .setTimestamp();
+            `> 🎮 **Más jugado:** ${MODE_SHORT[mostPlayed[0]] || mostPlayed[0]} (\`${mostPlayed[1].roundsPlayed}\` partidas)`,
+        footer: `PUBG Compare · ${PLATFORM_LABELS[platform] || platform}`,
+        timestamp: true,
+    });
 }
 
 function buildMatchListEmbed(session) {
@@ -603,16 +603,17 @@ function buildMatchListEmbed(session) {
         return `${placeEmoji} **#${ps?.teamRank || '?'}** · \`${m.mapName}\` · ${modeStr} · **${ps?.kills || 0}** kills · **${ps?.damageDealt || 0}** daño · ${m.duration}min · ${dateStr}`;
     });
 
-    return new EmbedBuilder()
-        .setColor(0xF2A900)
-        .setAuthor({ name: `${player.name}  ·  Últimas Partidas`, iconURL: PUBG_LOGO })
-        .setDescription(
+    return makeEmbed({
+        title: `${player.name} · Últimas Partidas`,
+        color: 0xF2A900,
+        iconURL: PUBG_LOGO,
+        description:
             `📋 Últimas **${matchPreviews.length}** partidas:\n\n` +
             lines.join('\n\n') +
-            '\n\n> *⬆️ Seleccioná una partida del menú para ver detalles*'
-        )
-        .setFooter({ text: 'Prophet Bot  ·  PUBG Partidas  ·  Últimos 14 días', iconURL: PUBG_LOGO })
-        .setTimestamp();
+            '\n\n> *Seleccioná una partida del menú para ver detalles.*',
+        footer: 'PUBG Partidas · Últimos 14 días',
+        timestamp: true,
+    });
 }
 
 function buildMatchDetailEmbed(session, matchData) {
@@ -620,9 +621,12 @@ function buildMatchDetailEmbed(session, matchData) {
     const ps = matchData.playerStats;
 
     if (!ps) {
-        return new EmbedBuilder()
-            .setColor(config.COLORES.ERROR)
-            .setDescription('> ❌ No se encontraron datos del jugador en esta partida.');
+        return makeEmbed({
+            title: 'Partida sin datos',
+            description: 'No se encontraron datos del jugador en esta partida.',
+            tone: 'error',
+            footer: 'Gaming · PUBG Match',
+        });
     }
 
     const date = matchData.createdAt ? new Date(matchData.createdAt) : null;
@@ -638,30 +642,24 @@ function buildMatchDetailEmbed(session, matchData) {
         'byzone': '🔵 Zona azul', 'suicide': '💥 Suicidio', 'logout': '🚪 DC',
     };
 
-    // K/D de la partida
-    const matchKD = ps.kills > 0 ? ps.kills.toFixed(0) : '0';
-
-    // Link de Replay 2D
     const replayLink = `https://pubg.sh/${encodeURIComponent(player.name)}/${platform}/${matchData.matchId}`;
 
-    return new EmbedBuilder()
-        .setColor(ps.teamRank === 1 ? 0xFFD700 : ps.teamRank <= 10 ? 0x69F0AE : 0xEF5350)
-        .setAuthor({ name: `${player.name}  ·  Detalle de Partida`, iconURL: PUBG_LOGO })
-        .setDescription(
-            `╔══════════════════════════════╗\n` +
-            `║  🗺️ **${matchData.mapName}**  ·  ${MODE_LABELS[matchData.gameMode] || matchData.gameMode}\n` +
-            `╚══════════════════════════════╝\n\n` +
+    return makeEmbed({
+        title: `${player.name} · Detalle de Partida`,
+        color: ps.teamRank === 1 ? 0xFFD700 : ps.teamRank <= 10 ? 0x69F0AE : 0xEF5350,
+        iconURL: PUBG_LOGO,
+        description:
+            `> 🗺️ **${matchData.mapName}**  ·  ${MODE_LABELS[matchData.gameMode] || matchData.gameMode}\n` +
             `> 📅 ${dateStr}\n` +
             `> ⏱️ **${matchData.duration} min**  ·  👥 **${matchData.totalPlayers}** jugadores\n\n` +
             `> **${placeText}**\n` +
             `> ${deathLabels[ps.deathType] || ps.deathType}\n\n` +
             `> **Kills:** \`${progressBar(ps.kills, 10)}\` **${ps.kills}**\n` +
             `> **Daño:** \`${progressBar(ps.damageDealt, 1000, 10)}\` **${ps.damageDealt}**\n\n` +
-            `> 🗺️ **[Ver Replay 2D de la partida](${replayLink})**`
-        )
-        .addFields(
+            `> 🗺️ **[Ver Replay 2D de la partida](${replayLink})**`,
+        fields: [
             {
-                name: '```⚔️  C O M B A T E```',
+                name: '⚔️ Combate',
                 value: [
                     `╠ 🔪 **Kills:** \`${ps.kills}\`  ·  🤝 **Assists:** \`${ps.assists}\``,
                     `╠ 🎯 **Headshots:** \`${ps.headshotKills}\``,
@@ -672,7 +670,7 @@ function buildMatchDetailEmbed(session, matchData) {
                 inline: true,
             },
             {
-                name: '```🏃  P A R T I D A```',
+                name: '🏃 Partida',
                 value: [
                     `╠ ⏱️ **Sobrevivió:** \`${ps.timeSurvived} min\``,
                     `╠ 🚶 **A pie:** \`${ps.walkDistance} km\``,
@@ -682,7 +680,8 @@ function buildMatchDetailEmbed(session, matchData) {
                 ].join('\n'),
                 inline: true,
             },
-        )
-        .setFooter({ text: `Prophet Bot  ·  PUBG Match  ·  ${matchData.mapName}`, iconURL: PUBG_LOGO })
-        .setTimestamp();
+        ],
+        footer: `PUBG Match · ${matchData.mapName}`,
+        timestamp: true,
+    });
 }

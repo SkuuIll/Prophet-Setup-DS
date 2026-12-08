@@ -3,9 +3,10 @@
 // Prophet Bot v2.9
 // ═══════════════════════════════════════════════════════════════
 
-const { ContextMenuCommandBuilder, ApplicationCommandType, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, EmbedBuilder } = require('discord.js');
+const { ContextMenuCommandBuilder, ApplicationCommandType, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, MessageFlags } = require('discord.js');
 const { stmts } = require('../../database');
 const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new ContextMenuCommandBuilder()
@@ -17,25 +18,28 @@ module.exports = {
         const senderUser = interaction.user;
 
         if (targetUser.id === senderUser.id) {
-            return interaction.reply({
-                content: '❌ No podés darte coins a vos mismo.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Transferencia inválida',
+                description: 'No podés darte coins a vos mismo.',
+                tone: 'error',
+            }));
         }
 
         if (targetUser.bot) {
-            return interaction.reply({
-                content: '❌ No podés enviar coins a un bot.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Transferencia inválida',
+                description: 'No podés enviar coins a un bot.',
+                tone: 'error',
+            }));
         }
 
         const sender = stmts.getEconomy(senderUser.id);
         if (!sender || sender.balance <= 0) {
-            return interaction.reply({
-                content: '❌ No tenés coins para transferir.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Sin fondos',
+                description: 'No tenés coins en efectivo para transferir.',
+                tone: 'warning',
+            }));
         }
 
         const modal = new ModalBuilder()
@@ -63,69 +67,76 @@ module.exports = {
         const currency = config.ECONOMIA?.CURRENCY || '💰';
 
         if (!Number.isSafeInteger(amount) || amount <= 0) {
-            return interaction.reply({
-                content: '❌ Ingresá una cantidad válida mayor a 0.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Cantidad inválida',
+                description: 'Ingresá una cantidad entera válida mayor a 0.',
+                tone: 'warning',
+            }));
         }
 
         if (targetUserId === interaction.user.id) {
-            return interaction.reply({
-                content: '❌ No podés darte coins a vos mismo.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Transferencia inválida',
+                description: 'No podés darte coins a vos mismo.',
+                tone: 'error',
+            }));
         }
 
         const targetUser = await interaction.client.users.fetch(targetUserId).catch(() => null);
         if (!targetUser || targetUser.bot) {
-            return interaction.reply({
-                content: '❌ No pude encontrar al usuario destino.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Usuario no disponible',
+                description: 'No pude encontrar al usuario destino.',
+                tone: 'error',
+            }));
         }
 
         const sender = stmts.getEconomy(interaction.user.id);
         if (!sender || sender.balance < amount) {
-            return interaction.reply({
-                content: `❌ Fondos insuficientes. Tenés ${currency} ${sender?.balance?.toLocaleString?.() || 0}.`,
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Fondos insuficientes',
+                description: `Tenés **${currency} ${(sender?.balance ?? 0).toLocaleString('es-AR')}** en efectivo.`,
+                tone: 'error',
+            }));
         }
 
         const transfer = stmts.transferMoney(interaction.user.id, targetUser.id, amount);
         if (!transfer.success) {
-            return interaction.reply({
-                content: '❌ No se pudo procesar la transferencia: ' + (transfer.error || 'comprobá tu saldo') + '.',
-                flags: 64
-            });
+            return interaction.reply(notice({
+                title: 'Transferencia fallida',
+                description: 'No se pudo procesar la transferencia: ' + (transfer.error || 'comprobá tu saldo') + '.',
+                tone: 'error',
+            }));
         }
         const updatedSender = { balance: transfer.balance };
 
         try {
             await targetUser.send({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.SUCCESS || 0x69F0AE)
-                    .setAuthor({ name: '💸 Recibiste una transferencia', iconURL: interaction.user.displayAvatarURL() })
-                    .setDescription(
-                        `> ${interaction.user} te envió **${currency} ${amount.toLocaleString()}**.\n` +
-                        '> El dinero ya está disponible en tu efectivo.'
-                    )
-                    .setFooter({ text: 'Prophet Economy' })
-                    .setTimestamp()]
+                embeds: [makeEmbed({
+                    title: '💸 Recibiste una transferencia',
+                    iconURL: interaction.user.displayAvatarURL(),
+                    tone: 'success',
+                    description:
+                        `> ${interaction.user} te envió **${currency} ${amount.toLocaleString('es-AR')}**.\n` +
+                        '> El dinero ya está disponible en tu efectivo.',
+                    footer: 'Economía',
+                    timestamp: true,
+                })]
             });
         } catch { }
 
         return interaction.reply({
-            embeds: [new EmbedBuilder()
-                .setColor(config.COLORES.SUCCESS || 0x69F0AE)
-                .setAuthor({ name: '💸 Transferencia completada', iconURL: interaction.user.displayAvatarURL() })
-                .setDescription(
-                    `> ✅ Enviaste **${currency} ${amount.toLocaleString()}** a ${targetUser}.\n\n` +
-                    `> 💵 Tu efectivo restante: **${currency} ${updatedSender.balance.toLocaleString()}**`
-                )
-                .setFooter({ text: 'Prophet Economy' })
-                .setTimestamp()],
-            ephemeral: true
+            embeds: [makeEmbed({
+                title: '💸 Transferencia completada',
+                iconURL: interaction.user.displayAvatarURL(),
+                tone: 'success',
+                description:
+                    `> ✅ Enviaste **${currency} ${amount.toLocaleString('es-AR')}** a ${targetUser}.\n\n` +
+                    `> 💵 Tu efectivo restante: **${currency} ${updatedSender.balance.toLocaleString('es-AR')}**`,
+                footer: 'Economía',
+                timestamp: true,
+            })],
+            flags: MessageFlags.Ephemeral,
         });
     }
 };

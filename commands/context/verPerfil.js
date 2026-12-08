@@ -3,8 +3,9 @@
 // Prophet Bot v2.9
 // ═══════════════════════════════════════════════════════════════
 
-const { ContextMenuCommandBuilder, ApplicationCommandType } = require('discord.js');
+const { ContextMenuCommandBuilder, ApplicationCommandType, MessageFlags } = require('discord.js');
 const { getProfileCardData, formatProfileEmbed } = require('../../modules/profileSystem');
+const { notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new ContextMenuCommandBuilder()
@@ -16,21 +17,23 @@ module.exports = {
         const profile = getProfileCardData(targetUser.id);
 
         if (!profile) {
-            return interaction.reply({
-                content: '❌ Este usuario no tiene perfil en el servidor.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Perfil no encontrado',
+                description: 'Este usuario todavía no tiene un perfil registrado en el servidor.',
+                tone: 'info',
+            }));
         }
 
         const member = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
         if (!member) {
-            return interaction.reply({
-                content: '❌ No pude obtener el miembro dentro del servidor.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Miembro no encontrado',
+                description: 'No pude obtener la información del miembro dentro del servidor.',
+                tone: 'warning',
+            }));
         }
 
         const embed = formatProfileEmbed(profile, member);
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     }
 };

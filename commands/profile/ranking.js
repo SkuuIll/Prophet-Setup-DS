@@ -1,9 +1,10 @@
 // ═══ COMANDO: /ranking — Leaderboards unificados ═══
 
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const { stmts } = require('../../database');
 const config = require('../../config');
 const { paginate, chunk } = require('../../utils/PaginationBuilder');
+const { makeEmbed } = require('../../utils/discordUI');
 
 const MEDALLAS = ['🥇', '🥈', '🥉'];
 
@@ -128,9 +129,12 @@ module.exports = {
 
         if (!data || data.length === 0) {
             return interaction.editReply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.WARN || 0xFFB74D)
-                    .setDescription('> 📭 No hay datos suficientes para este ranking.')]
+                embeds: [makeEmbed({
+                    title: title || 'Ranking sin datos',
+                    description: 'Todavía no hay datos suficientes para mostrar este ranking.',
+                    tone: 'warning',
+                    footer: 'Perfil · Ranking',
+                })]
             });
         }
 
@@ -141,23 +145,23 @@ module.exports = {
         const chunks = chunk(data, 10);
         const pages = chunks.map((group, pageIdx) => {
             const lines = group.map((u, i) => formatLine(u, pageIdx * 10 + i));
-
-            const embed = new EmbedBuilder()
-                .setColor(color)
-                .setAuthor({ name: `${title}  ·  Prophet Gaming`, iconURL: interaction.guild.iconURL() })
-                .setDescription(lines.join('\n\n'))
-                .setThumbnail(interaction.guild.iconURL({ size: 256 }));
-
-            // Solo en la primera página
-            if (pageIdx === 0) {
-                embed.addFields(
+            const fields = pageIdx === 0
+                ? [
                     { name: '👥 En ranking', value: `\`${data.length}\``, inline: true },
                     { name: '🥇 Líder', value: `<@${data[0].id}>`, inline: true },
                     { name: '📊 Tu lugar', value: myPos >= 0 ? `\`#${myPos + 1}\`` : '`Fuera del top`', inline: true }
-                );
-            }
+                ]
+                : [];
 
-            return embed;
+            return makeEmbed({
+                title,
+                color,
+                iconURL: interaction.guild.iconURL(),
+                thumbnail: interaction.guild.iconURL({ size: 256 }),
+                description: lines.join('\n\n'),
+                fields,
+                footer: 'Ranking',
+            });
         });
 
         await paginate(interaction, pages, {

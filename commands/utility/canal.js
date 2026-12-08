@@ -3,8 +3,9 @@
 //  Gestión de canales de voz temporales premium
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, StringSelectMenuBuilder, ActionRowBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { stmts } = require('../../database');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 const MODES = {
     gaming: { name: '🎮 Gaming', limit: 0, bitrate: 64 },
@@ -138,10 +139,11 @@ async function handleCreate(interaction) {
     // Verificar que el usuario esté en un canal de voz
     const member = interaction.member;
     if (!member.voice.channel) {
-        return interaction.reply({
-            content: '❌ Debes estar en un canal de voz para crear un canal temporal.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Canal de voz requerido',
+            description: 'Tenés que estar en un canal de voz para crear un canal temporal.',
+            tone: 'warning',
+        }));
     }
 
     const guild = interaction.guild;
@@ -178,24 +180,26 @@ async function handleCreate(interaction) {
         // Mover al usuario
         await member.voice.setChannel(newChannel);
 
-        const embed = new EmbedBuilder()
-            .setColor(0x4CAF50)
-            .setTitle('🔊 Canal Creado')
-            .setDescription(`Tu canal **${name}** ha sido creado exitosamente.`)
-            .addFields(
+        const embed = makeEmbed({
+            title: '🔊 Canal creado',
+            tone: 'success',
+            description: `Tu canal **${name}** fue creado correctamente.`,
+            fields: [
                 { name: '📝 Nombre', value: name, inline: true },
                 { name: '👥 Límite', value: userLimit === 0 ? 'Sin límite' : `${userLimit} usuarios`, inline: true },
                 { name: '🎵 Bitrate', value: `${bitrate} kbps`, inline: true },
-            )
-            .setFooter({ text: 'Usa /canal configurar para ajustar permisos • Eres el dueño del canal' });
+            ],
+            footer: 'Usá /canal configurar para ajustar permisos · Sos el dueño del canal',
+        });
 
-        await interaction.reply({ embeds: [embed], ephemeral: true });
+        await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     } catch (error) {
         console.error('Error creando canal:', error);
-        await interaction.reply({
-            content: `❌ No se pudo crear el canal: Los detalles se registraron para el Staff.`,
-            ephemeral: true
-        });
+        await interaction.reply(notice({
+            title: 'Error creando canal',
+            description: 'No se pudo crear el canal temporal. Los detalles se registraron para el Staff.',
+            tone: 'error',
+        }));
     }
 }
 
@@ -204,29 +208,32 @@ async function handleConfigure(interaction) {
 
     // Verificar que esté en un canal temporal propio
     if (!member.voice.channel) {
-        return interaction.reply({
-            content: '❌ Debes estar en un canal de voz para configurarlo.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Canal de voz requerido',
+            description: 'Tenés que estar en un canal de voz para configurarlo.',
+            tone: 'warning',
+        }));
     }
 
     const channel = member.voice.channel;
     const tempChannel = stmts.isTempChannel(channel.id);
 
     if (!tempChannel) {
-        return interaction.reply({
-            content: '❌ Este no es un canal temporal. Solo puedes configurar canales creados con /canal.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Canal inválido',
+            description: 'Este no es un canal temporal. Solo podés configurar canales creados con `/canal`.',
+            tone: 'warning',
+        }));
     }
 
     // Verificar ownership
     const tempInfo = stmts.getTempChannels(channel.guildId).find(t => t.channel_id === channel.id);
     if (tempInfo?.owner_id !== member.id) {
-        return interaction.reply({
-            content: '❌ Solo el dueño del canal puede configurarlo.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Solo el dueño del canal puede configurarlo.',
+            tone: 'error',
+        }));
     }
 
     const name = interaction.options.getString('nombre');
@@ -261,24 +268,28 @@ async function handleConfigure(interaction) {
         }
 
         if (updates.length === 0) {
-            return interaction.reply({
-                content: 'No especificaste cambios. Usa las opciones para modificar tu canal.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Sin cambios',
+                description: 'No especificaste cambios. Usá las opciones para modificar tu canal.',
+                tone: 'info',
+            }));
         }
 
-        const embed = new EmbedBuilder()
-            .setColor(0x2196F3)
-            .setTitle('⚙️ Canal Actualizado')
-            .setDescription(updates.join('\n'));
+        const embed = makeEmbed({
+            title: '⚙️ Canal actualizado',
+            tone: 'info',
+            description: updates.join('\n'),
+            footer: 'Canal temporal',
+        });
 
-        await interaction.reply({ embeds: [embed], ephemeral: true });
+        await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     } catch (error) {
         console.error('Error configurando canal:', error);
-        await interaction.reply({
-            content: `❌ Error: Los detalles se registraron para el Staff.`,
-            ephemeral: true
-        });
+        await interaction.reply(notice({
+            title: 'Error configurando canal',
+            description: 'No se pudo actualizar el canal. Los detalles se registraron para el Staff.',
+            tone: 'error',
+        }));
     }
 }
 
@@ -287,20 +298,22 @@ async function handleInvite(interaction) {
     const targetUser = interaction.options.getUser('usuario');
 
     if (!member.voice.channel) {
-        return interaction.reply({
-            content: '❌ Debes estar en un canal de voz para invitar usuarios.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Canal de voz requerido',
+            description: 'Tenés que estar en un canal de voz para invitar usuarios.',
+            tone: 'warning',
+        }));
     }
 
     const channel = member.voice.channel;
     const tempInfo = stmts.getTempChannels(channel.guildId).find(t => t.channel_id === channel.id);
 
     if (!tempInfo || tempInfo.owner_id !== member.id) {
-        return interaction.reply({
-            content: '❌ Solo puedes invitar usuarios a tu propio canal temporal.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Solo podés invitar usuarios a tu propio canal temporal.',
+            tone: 'error',
+        }));
     }
 
     try {
@@ -317,16 +330,20 @@ async function handleInvite(interaction) {
             await targetMember.voice.setChannel(channel);
         }
 
-        const embed = new EmbedBuilder()
-            .setColor(0x4CAF50)
-            .setDescription(`✅ **${targetUser}** ha sido invitado a tu canal.`);
+        const embed = makeEmbed({
+            title: 'Invitación enviada',
+            tone: 'success',
+            description: `✅ **${targetUser}** fue invitado a tu canal.`,
+            footer: 'Canal temporal',
+        });
 
         await interaction.reply({ embeds: [embed] });
-    } catch (error) {
-        await interaction.reply({
-            content: `❌ Error invitando usuario: Los detalles se registraron para el Staff.`,
-            ephemeral: true
-        });
+    } catch {
+        await interaction.reply(notice({
+            title: 'Error invitando usuario',
+            description: 'No se pudo invitar al usuario. Los detalles se registraron para el Staff.',
+            tone: 'error',
+        }));
     }
 }
 
@@ -335,27 +352,30 @@ async function handleKick(interaction) {
     const targetUser = interaction.options.getUser('usuario');
 
     if (!member.voice.channel) {
-        return interaction.reply({
-            content: '❌ Debes estar en un canal de voz para expulsar usuarios.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Canal de voz requerido',
+            description: 'Tenés que estar en un canal de voz para expulsar usuarios.',
+            tone: 'warning',
+        }));
     }
 
     const channel = member.voice.channel;
     const tempInfo = stmts.getTempChannels(channel.guildId).find(t => t.channel_id === channel.id);
 
     if (!tempInfo || tempInfo.owner_id !== member.id) {
-        return interaction.reply({
-            content: '❌ Solo puedes expulsar usuarios de tu propio canal temporal.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Solo podés expulsar usuarios de tu propio canal temporal.',
+            tone: 'error',
+        }));
     }
 
     if (targetUser.id === member.id) {
-        return interaction.reply({
-            content: '❌ No puedes expulsarte a ti mismo.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Acción inválida',
+            description: 'No podés expulsarte a vos mismo.',
+            tone: 'warning',
+        }));
     }
 
     try {
@@ -369,16 +389,20 @@ async function handleKick(interaction) {
             await targetMember.voice.disconnect('Expulsado del canal temporal');
         }
 
-        const embed = new EmbedBuilder()
-            .setColor(0xFF5722)
-            .setDescription(`👢 **${targetUser}** ha sido expulsado de tu canal.`);
+        const embed = makeEmbed({
+            title: 'Usuario expulsado',
+            tone: 'warning',
+            description: `👢 **${targetUser}** fue expulsado de tu canal.`,
+            footer: 'Canal temporal',
+        });
 
         await interaction.reply({ embeds: [embed] });
-    } catch (error) {
-        await interaction.reply({
-            content: `❌ Error expulsando usuario: Los detalles se registraron para el Staff.`,
-            ephemeral: true
-        });
+    } catch {
+        await interaction.reply(notice({
+            title: 'Error expulsando usuario',
+            description: 'No se pudo expulsar al usuario. Los detalles se registraron para el Staff.',
+            tone: 'error',
+        }));
     }
 }
 
@@ -387,31 +411,34 @@ async function handleTransfer(interaction) {
     const targetUser = interaction.options.getUser('usuario');
 
     if (!member.voice.channel) {
-        return interaction.reply({
-            content: '❌ Debes estar en un canal de voz para transferirlo.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Canal de voz requerido',
+            description: 'Tenés que estar en un canal de voz para transferirlo.',
+            tone: 'warning',
+        }));
     }
 
     const channel = member.voice.channel;
     const tempInfo = stmts.getTempChannels(channel.guildId).find(t => t.channel_id === channel.id);
 
     if (!tempInfo || tempInfo.owner_id !== member.id) {
-        return interaction.reply({
-            content: '❌ Solo puedes transferir tu propio canal temporal.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Solo podés transferir tu propio canal temporal.',
+            tone: 'error',
+        }));
     }
 
     if (targetUser.id === member.id) {
-        return interaction.reply({
-            content: '❌ No puedes transferirte el canal a ti mismo.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Acción inválida',
+            description: 'No podés transferirte el canal a vos mismo.',
+            tone: 'warning',
+        }));
     }
 
     try {
-        const targetMember = await interaction.guild.members.fetch(targetUser.id);
+        await interaction.guild.members.fetch(targetUser.id);
 
         // Actualizar owner en la DB
         const db = require('../../database')._db;
@@ -428,16 +455,20 @@ async function handleTransfer(interaction) {
             MoveMembers: true
         });
 
-        const embed = new EmbedBuilder()
-            .setColor(0x9C27B0)
-            .setDescription(`👑 Has transferido el ownership del canal a **${targetUser}**.`);
+        const embed = makeEmbed({
+            title: 'Propiedad transferida',
+            tone: 'primary',
+            description: `👑 Transferiste el ownership del canal a **${targetUser}**.`,
+            footer: 'Canal temporal',
+        });
 
         await interaction.reply({ embeds: [embed] });
-    } catch (error) {
-        await interaction.reply({
-            content: `❌ Error transfiriendo canal: Los detalles se registraron para el Staff.`,
-            ephemeral: true
-        });
+    } catch {
+        await interaction.reply(notice({
+            title: 'Error transfiriendo canal',
+            description: 'No se pudo transferir el canal. Los detalles se registraron para el Staff.',
+            tone: 'error',
+        }));
     }
 }
 
@@ -445,34 +476,39 @@ async function handleInfo(interaction) {
     const member = interaction.member;
 
     if (!member.voice.channel) {
-        return interaction.reply({
-            content: '❌ Debes estar en un canal de voz para ver su información.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Canal de voz requerido',
+            description: 'Tenés que estar en un canal de voz para ver su información.',
+            tone: 'warning',
+        }));
     }
 
     const channel = member.voice.channel;
     const tempInfo = stmts.getTempChannels(channel.guildId).find(t => t.channel_id === channel.id);
 
     if (!tempInfo) {
-        return interaction.reply({
-            content: '❌ Este no es un canal temporal.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Canal no temporal',
+            description: 'Este no es un canal de voz temporal.',
+            tone: 'info',
+        }));
     }
 
     const owner = await interaction.guild.members.fetch(tempInfo.owner_id).catch(() => null);
 
-    const embed = new EmbedBuilder()
-        .setColor(0x2196F3)
-        .setTitle(`📋 Info del Canal: ${channel.name}`)
-        .addFields(
+    const embed = makeEmbed({
+        title: `📋 Info del Canal: ${channel.name}`,
+        description: `Estado actual del canal temporal **${channel.name}**.`,
+        tone: 'info',
+        fields: [
             { name: '👤 Dueño', value: owner ? `${owner}` : 'Desconocido', inline: true },
             { name: '👥 Usuarios', value: `${channel.members.size}/${channel.userLimit || '∞'}`, inline: true },
             { name: '🎵 Bitrate', value: `${channel.bitrate / 1000} kbps`, inline: true },
             { name: '📅 Creado', value: `<t:${Math.floor(tempInfo.created_at / 1000)}:R>`, inline: true },
             { name: '🆔 ID', value: `\`${channel.id}\``, inline: true },
-        );
+        ],
+        footer: 'Canal temporal',
+    });
 
-    await interaction.reply({ embeds: [embed], ephemeral: true });
+    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
 }

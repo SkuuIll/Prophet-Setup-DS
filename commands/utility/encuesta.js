@@ -1,7 +1,7 @@
 // ═══ COMANDO: /encuesta — Encuestas con botones y resultados en vivo ═══
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, PermissionFlagsBits } = require('discord.js');
-const config = require('../../config');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, PermissionFlagsBits } = require('discord.js');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 // En memoria: track de votos
 const activePollVotes = new Map();
@@ -22,6 +22,14 @@ module.exports = {
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
 
     async execute(interaction) {
+        if (!interaction.inGuild?.() || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: 'Necesitás el permiso de **Gestionar Mensajes** para crear encuestas.',
+                tone: 'error',
+            }));
+        }
+
         const pregunta = interaction.options.getString('pregunta');
         const opcionesStr = interaction.options.getString('opciones');
         const duracionStr = interaction.options.getString('duracion');
@@ -42,7 +50,11 @@ module.exports = {
             : ['Sí', 'No'];
 
         if (opciones.length < 2) {
-            return interaction.reply({ content: '❌ Necesitás al menos 2 opciones.', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Faltan opciones',
+                description: 'Necesitás al menos 2 opciones válidas separadas por `|`.',
+                tone: 'warning',
+            }));
         }
 
         const pollId = `poll_${Date.now()}`;
@@ -66,19 +78,21 @@ module.exports = {
                 return `${OPTION_COLORS[i]} **${opt}**\n\`${bar}\` ${pct}% (${count} voto${count !== 1 ? 's' : ''})`;
             }).join('\n\n');
 
-            return new EmbedBuilder()
-                .setColor(final ? 0x37474F : config.COLORES.INFO || 0x42A5F5)
-                .setAuthor({ name: final ? '📊  Encuesta Finalizada' : '📊  Encuesta Activa', iconURL: interaction.user.displayAvatarURL() })
-                .setDescription(
+            return makeEmbed({
+                title: final ? '📊 Encuesta Finalizada' : '📊 Encuesta Activa',
+                iconURL: interaction.user.displayAvatarURL(),
+                color: final ? 0x37474F : undefined,
+                tone: 'info',
+                description:
                     `**${pregunta}**\n\n` +
                     results + '\n\n' +
                     (final
                         ? `> 🏁 **Finalizada** — ${totalVotes} voto${totalVotes !== 1 ? 's' : ''} totales`
                         : `> ⏳ Finaliza <t:${endTs}:R> — ${totalVotes} voto${totalVotes !== 1 ? 's' : ''}`
-                    )
-                )
-                .setFooter({ text: `Creada por ${interaction.user.username}  ·  Prophet Encuestas` })
-                .setTimestamp();
+                    ),
+                footer: `Creada por ${interaction.user.username} · Encuestas`,
+                timestamp: true,
+            });
         }
 
         function buildButtons(disabled = false) {
@@ -131,10 +145,18 @@ module.exports = {
             // Toggle voto
             if (votes[optIdx].has(userId)) {
                 votes[optIdx].delete(userId);
-                await i.reply({ content: `🗳️ Voto retirado de **${opciones[optIdx]}**.`, ephemeral: true });
+                await i.reply(notice({
+                    title: 'Voto retirado',
+                    description: `🗳️ Retiraste tu voto de **${opciones[optIdx]}**.`,
+                    tone: 'info',
+                }));
             } else {
                 votes[optIdx].add(userId);
-                await i.reply({ content: `🗳️ Votaste por **${opciones[optIdx]}**!`, ephemeral: true });
+                await i.reply(notice({
+                    title: 'Voto registrado',
+                    description: `🗳️ Votaste por **${opciones[optIdx]}**.`,
+                    tone: 'success',
+                }));
             }
 
             // Actualizar embed y botones

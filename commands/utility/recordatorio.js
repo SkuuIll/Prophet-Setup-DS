@@ -1,6 +1,6 @@
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const config = require('../../config');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { parseTiempo, formatTiempo, createReminder, getUserReminders, cancelReminder } = require('../../modules/reminders');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -29,7 +29,7 @@ module.exports = {
         ),
 
     async execute(interaction) {
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const subcommand = interaction.options.getSubcommand() || 'crear';
         const userId = interaction.user.id;
 
@@ -40,26 +40,35 @@ module.exports = {
 
             if (ms < 10000) {
                 return interaction.editReply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(config.COLORES.ERROR || 0xEF5350)
-                        .setDescription('> ❌ **Tiempo mínimo:** 10 segundos.\n> Ej: `10s`, `5m`, `2h`, `1d`')]
+                    embeds: [makeEmbed({
+                        title: 'Tiempo muy corto',
+                        description: '**Tiempo mínimo:** 10 segundos.\nEjemplo: `10s`, `5m`, `2h`, `1d`.',
+                        tone: 'error',
+                        footer: 'Recordatorios',
+                    })]
                 });
             }
 
             if (ms > 7 * 24 * 3600 * 1000) {
                 return interaction.editReply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(config.COLORES.ERROR || 0xEF5350)
-                        .setDescription('> ❌ **Tiempo máximo:** 7 días.')]
+                    embeds: [makeEmbed({
+                        title: 'Tiempo demasiado largo',
+                        description: '**Tiempo máximo:** 7 días.',
+                        tone: 'error',
+                        footer: 'Recordatorios',
+                    })]
                 });
             }
 
             const userRecs = getUserReminders(userId);
             if (userRecs.length >= 10) {
                 return interaction.editReply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(config.COLORES.WARN || 0xFFB74D)
-                        .setDescription(`> ⚠️ **Límite alcanzado:** tenés ${userRecs.length}/10 recordatorios activos.\n> Usá \`/recordatorio lista\` para cancelar alguno.`)]
+                    embeds: [makeEmbed({
+                        title: 'Límite alcanzado',
+                        description: `Tenés **${userRecs.length}/10** recordatorios activos.\nUsá \`/recordatorio lista\` para cancelar alguno.`,
+                        tone: 'warning',
+                        footer: 'Recordatorios',
+                    })]
                 });
             }
 
@@ -73,21 +82,22 @@ module.exports = {
             });
 
             return interaction.editReply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.SUCCESS || 0x69F0AE)
-                    .setAuthor({ name: '⏰  Recordatorio programado', iconURL: interaction.user.displayAvatarURL() })
-                    .setDescription(
+                embeds: [makeEmbed({
+                    title: '⏰ Recordatorio programado',
+                    iconURL: interaction.user.displayAvatarURL(),
+                    tone: 'success',
+                    description:
                         `> 📌 **${mensaje}**\n\n` +
                         `> 🕐 Te avisaré <t:${expiraTs}:R> (\`${formatTiempo(ms)}\`)\n` +
-                        `> 📩 Llegará a tu **DM** — asegurate de tenerlos abiertos.`
-                    )
-                    .addFields(
+                        `> 📩 Llegará a tu **DM** — asegurate de tenerlos abiertos.`,
+                    fields: [
                         { name: '🆔 ID', value: `\`#${reminder.id}\``, inline: true },
                         { name: '⏱️ Cuándo', value: `<t:${expiraTs}:F>`, inline: true },
                         { name: '📋 Activos', value: `\`${userRecs.length + 1}/10\``, inline: true }
-                    )
-                    .setFooter({ text: 'Usá /recordatorio lista para ver o cancelar los tuyos' })
-                    .setTimestamp()]
+                    ],
+                    footer: 'Usá /recordatorio lista para ver o cancelar los tuyos',
+                    timestamp: true,
+                })]
             });
         }
 
@@ -98,25 +108,33 @@ module.exports = {
                 const deleted = cancelReminder(cancelId, userId);
                 if (deleted) {
                     return interaction.editReply({
-                        embeds: [new EmbedBuilder()
-                            .setColor(config.COLORES.EXITO || 0x69F0AE)
-                            .setDescription(`> ✅ Recordatorio \`#${cancelId}\` cancelado correctamente.`)]
-                    });
-                } else {
-                    return interaction.editReply({
-                        embeds: [new EmbedBuilder()
-                            .setColor(config.COLORES.ERROR || 0xEF5350)
-                            .setDescription(`> ❌ No se encontró el recordatorio \`#${cancelId}\` o ya venció.`)]
+                        embeds: [makeEmbed({
+                            title: 'Recordatorio cancelado',
+                            description: `✅ Recordatorio \`#${cancelId}\` cancelado correctamente.`,
+                            tone: 'success',
+                            footer: 'Recordatorios',
+                        })]
                     });
                 }
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Recordatorio no encontrado',
+                        description: `No se encontró el recordatorio \`#${cancelId}\` o ya venció.`,
+                        tone: 'error',
+                        footer: 'Recordatorios',
+                    })]
+                });
             }
 
             const reminders = getUserReminders(userId);
             if (reminders.length === 0) {
                 return interaction.editReply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(config.COLORES.INFO || 0x42A5F5)
-                        .setDescription('> ⏰ No tenés recordatorios activos.\n> Usá `/recordatorio crear` para programar uno.')]
+                    embeds: [makeEmbed({
+                        title: 'Sin recordatorios',
+                        description: 'No tenés recordatorios activos. Usá `/recordatorio crear` para programar uno.',
+                        tone: 'info',
+                        footer: 'Recordatorios',
+                    })]
                 });
             }
 
@@ -132,13 +150,15 @@ module.exports = {
                 .join('\n\n');
 
             return interaction.editReply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.PRINCIPAL || 0xBB86FC)
-                    .setAuthor({ name: '⏰  Tus Recordatorios', iconURL: interaction.user.displayAvatarURL() })
-                    .setDescription(descripcion)
-                    .addFields({ name: '📊 Total activos', value: `\`${reminders.length}/10\``, inline: true })
-                    .setFooter({ text: 'Para cancelar uno, usá /recordatorio lista cancelar_id:[ID]' })
-                    .setTimestamp()]
+                embeds: [makeEmbed({
+                    title: '⏰ Tus Recordatorios',
+                    iconURL: interaction.user.displayAvatarURL(),
+                    tone: 'primary',
+                    description: descripcion,
+                    fields: [{ name: '📊 Total activos', value: `\`${reminders.length}/10\``, inline: true }],
+                    footer: 'Para cancelar uno, usá /recordatorio lista cancelar_id:[ID]',
+                    timestamp: true,
+                })]
             });
         }
     },

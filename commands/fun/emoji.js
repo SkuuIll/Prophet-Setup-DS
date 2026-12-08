@@ -3,9 +3,9 @@
 // Crear emoji desde imagen/URL
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits, AttachmentBuilder } = require('discord.js');
-const Canvas = require('@napi-rs/canvas');
+const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const axios = require('axios');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -69,12 +69,12 @@ module.exports = {
     },
 
     async crearEmoji(interaction) {
-        // Verificar permisos
-        if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageEmojisAndStickers)) {
-            return interaction.reply({ 
-                content: '❌ No tenés permisos para gestionar emojis.', 
-                ephemeral: true 
-            });
+        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageEmojisAndStickers)) {
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: 'No tenés permisos para gestionar emojis en este servidor.',
+                tone: 'error',
+            }));
         }
 
         await interaction.deferReply();
@@ -83,9 +83,13 @@ module.exports = {
         const imagenUrl = interaction.options.getString('imagen');
 
         if (nombre.length < 2 || nombre.length > 32) {
-            return interaction.editReply({ 
-                content: '❌ El nombre debe tener entre 2 y 32 caracteres alfanuméricos.', 
-                ephemeral: true 
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'Nombre inválido',
+                    description: 'El nombre debe tener entre 2 y 32 caracteres alfanuméricos.',
+                    tone: 'warning',
+                    footer: 'Diversión · Emojis',
+                })],
             });
         }
 
@@ -112,9 +116,13 @@ module.exports = {
                               interaction.guild.premiumTier >= 1 ? 100 : 50;
 
             if (emojiCount >= maxEmojis) {
-                return interaction.editReply({ 
-                    content: `❌ El servidor alcanzó el límite de ${maxEmojis} emojis.`, 
-                    ephemeral: true 
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Límite alcanzado',
+                        description: `El servidor alcanzó el límite máximo de **${maxEmojis}** emojis.`,
+                        tone: 'warning',
+                        footer: 'Diversión · Emojis',
+                    })],
                 });
             }
 
@@ -124,25 +132,31 @@ module.exports = {
                 name: nombre
             });
 
-            const embed = new EmbedBuilder()
-                .setTitle('✅ Emoji Creado')
-                .setDescription(`${emoji} \`:${nombre}:\``)
-                .addFields(
+            const embed = makeEmbed({
+                title: '✅ Emoji creado',
+                description: `${emoji} \`:${nombre}:\``,
+                thumbnail: emoji.url,
+                tone: 'success',
+                fields: [
                     { name: '📝 Nombre', value: nombre, inline: true },
                     { name: '🆔 ID', value: emoji.id, inline: true },
                     { name: '📊 Total emojis', value: `${emojiCount + 1}/${maxEmojis}`, inline: true }
-                )
-                .setThumbnail(emoji.url)
-                .setColor(0x4CAF50)
-                .setTimestamp();
+                ],
+                footer: 'Diversión · Emojis',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed] });
 
         } catch (error) {
             console.error('Error creando emoji:', error);
-            return interaction.editReply({ 
-                content: `❌ Error al crear el emoji: Los detalles se registraron para el Staff.`, 
-                ephemeral: true 
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'No se pudo crear el emoji',
+                    description: 'Error al crear el emoji. Verificá que la URL sea una imagen válida (<256 KB); los detalles se registraron para el Staff.',
+                    tone: 'error',
+                    footer: 'Diversión · Emojis',
+                })],
             });
         }
     },
@@ -152,119 +166,160 @@ module.exports = {
 
         // Parsear emoji custom
         const emojiMatch = emojiInput.match(/<?(a)?:?(\w{2,32}):(\d{17,19})>?/);
-        
+
         if (!emojiMatch) {
-            return interaction.reply({ 
-                content: '❌ Eso no parece ser un emoji custom del servidor.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Emoji inválido',
+                description: 'Eso no parece ser un emoji personalizado del servidor.',
+                tone: 'warning',
+            }));
         }
 
-        const [, animated, name, id] = emojiMatch;
+        const [, , , id] = emojiMatch;
         const emoji = interaction.guild.emojis.cache.get(id);
 
         if (!emoji) {
-            return interaction.reply({ 
-                content: '❌ Ese emoji no está en este servidor.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Emoji no encontrado',
+                description: 'Ese emoji no pertenece a este servidor.',
+                tone: 'warning',
+            }));
         }
 
-        const embed = new EmbedBuilder()
-            .setTitle(`${emoji} Info del Emoji`)
-            .setThumbnail(emoji.url)
-            .addFields(
+        const embed = makeEmbed({
+            title: `${emoji} Info del Emoji`,
+            thumbnail: emoji.url,
+            tone: 'primary',
+            description: `Información de **:${emoji.name}:**`,
+            fields: [
                 { name: '📝 Nombre', value: `\`:${emoji.name}:\``, inline: true },
                 { name: '🆔 ID', value: emoji.id, inline: true },
                 { name: '🎭 Tipo', value: emoji.animated ? 'Animado (GIF)' : 'Estático', inline: true },
                 { name: '📅 Creado', value: `<t:${Math.floor(emoji.createdTimestamp / 1000)}:R>`, inline: true },
                 { name: '👤 Creador', value: emoji.author ? `<@${emoji.author.id}>` : 'Desconocido', inline: true },
                 { name: '🔗 URL', value: `[Ver original](${emoji.url})`, inline: true }
-            )
-            .setColor(0x9C27B0)
-            .setTimestamp();
+            ],
+            footer: 'Diversión · Emojis',
+            timestamp: true,
+        });
 
         return interaction.reply({ embeds: [embed] });
     },
 
     async listaEmojis(interaction) {
         const emojis = [...interaction.guild.emojis.cache.values()];
-        
+
         if (emojis.length === 0) {
-            return interaction.reply({ 
-                content: '📋 Este servidor no tiene emojis personalizados.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Sin emojis',
+                description: 'Este servidor todavía no tiene emojis personalizados.',
+                tone: 'info',
+            }));
         }
 
         const animated = emojis.filter(e => e.animated);
         const statics = emojis.filter(e => !e.animated);
+        const emojiList = emojis.slice(0, 20).map(e => `${e} \`:${e.name}:\``).join('\n');
 
-        const embed = new EmbedBuilder()
-            .setTitle('😀 Emojis del Servidor')
-            .addFields(
+        const embed = makeEmbed({
+            title: '😀 Emojis del Servidor',
+            description: `Resumen de emojis personalizados de **${interaction.guild.name}**.`,
+            tone: 'info',
+            fields: [
                 { name: '📊 Total', value: `${emojis.length}`, inline: true },
                 { name: '🖼️ Estáticos', value: `${statics.length}`, inline: true },
-                { name: '🎬 Animados', value: `${animated.length}`, inline: true }
-            )
-            .setColor(0x2196F3)
-            .setTimestamp();
-
-        // Mostrar emojis (máximo 20 para no spamear)
-        const emojiList = emojis.slice(0, 20).map(e => `${e} \`:${e.name}:\``).join('\n');
-        if (emojis.length > 20) {
-            embed.addFields({ name: `📝 Lista (${emojis.length} total)`, value: emojiList + `\n*...y ${emojis.length - 20} más*` });
-        } else {
-            embed.addFields({ name: '📝 Lista', value: emojiList });
-        }
+                { name: '🎬 Animados', value: `${animated.length}`, inline: true },
+                {
+                    name: emojis.length > 20 ? `📝 Lista (${emojis.length} total)` : '📝 Lista',
+                    value: emojiList + (emojis.length > 20 ? `\n*...y ${emojis.length - 20} más*` : ''),
+                    inline: false,
+                }
+            ],
+            footer: 'Diversión · Emojis',
+            timestamp: true,
+        });
 
         return interaction.reply({ embeds: [embed] });
     },
 
     async borrarEmoji(interaction) {
+        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageEmojisAndStickers)) {
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: 'No tenés permisos para eliminar emojis.',
+                tone: 'error',
+            }));
+        }
+
         const emojiInput = interaction.options.getString('emoji');
         const emojiMatch = emojiInput.match(/<?(a)?:?(\w{2,32}):(\d{17,19})>?/);
-        
+
         if (!emojiMatch) {
-            return interaction.reply({ content: '❌ Emoji inválido.', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Emoji inválido',
+                description: 'Indicá un emoji personalizado válido del servidor.',
+                tone: 'warning',
+            }));
         }
 
         const emoji = interaction.guild.emojis.cache.get(emojiMatch[3]);
-        
+
         if (!emoji) {
-            return interaction.reply({ content: '❌ Ese emoji no está en este servidor.', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Emoji no encontrado',
+                description: 'Ese emoji no está en este servidor.',
+                tone: 'warning',
+            }));
         }
 
         const name = emoji.name;
         await emoji.delete();
 
-        return interaction.reply({ 
-            content: `🗑️ Emoji **\`:${name}:\`** eliminado correctamente.`, 
-            ephemeral: true 
-        });
+        return interaction.reply(notice({
+            title: 'Emoji eliminado',
+            description: `🗑️ Emoji **\`:${name}:\`** eliminado correctamente.`,
+            tone: 'success',
+        }));
     },
 
     async editarEmoji(interaction) {
+        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageEmojisAndStickers)) {
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: 'No tenés permisos para editar emojis.',
+                tone: 'error',
+            }));
+        }
+
         const emojiInput = interaction.options.getString('emoji');
         const nuevoNombre = interaction.options.getString('nombre').toLowerCase().replace(/[^a-z0-9_]/g, '');
-        
+
         const emojiMatch = emojiInput.match(/<?(a)?:?(\w{2,32}):(\d{17,19})>?/);
-        
+
         if (!emojiMatch) {
-            return interaction.reply({ content: '❌ Emoji inválido.', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Emoji inválido',
+                description: 'Indicá un emoji personalizado válido del servidor.',
+                tone: 'warning',
+            }));
         }
 
         const emoji = interaction.guild.emojis.cache.get(emojiMatch[3]);
-        
+
         if (!emoji) {
-            return interaction.reply({ content: '❌ Ese emoji no está en este servidor.', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Emoji no encontrado',
+                description: 'Ese emoji no está en este servidor.',
+                tone: 'warning',
+            }));
         }
 
         await emoji.setName(nuevoNombre);
 
-        return interaction.reply({ 
-            content: `✅ Emoji renombrado a **\`:${nuevoNombre}:\`** ${emoji}`, 
-            ephemeral: true 
-        });
+        return interaction.reply(notice({
+            title: 'Emoji actualizado',
+            description: `✅ Emoji renombrado a **\`:${nuevoNombre}:\`** ${emoji}`,
+            tone: 'success',
+        }));
     }
 };

@@ -2,8 +2,8 @@
 //  COMANDO: /ascensor (El Ascensor Fantasma de Salas de Voz)
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } = require('discord.js');
-const config = require('../../config');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -29,33 +29,37 @@ module.exports = {
 
         const member = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
         if (!member) {
-            return interaction.reply({
-                content: '❌ No se pudo encontrar al miembro en el servidor.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Miembro no encontrado',
+                description: 'No se pudo encontrar al miembro en el servidor.',
+                tone: 'error',
+            }));
         }
 
         const initialChannel = member.voice?.channel;
         if (!initialChannel) {
-            return interaction.reply({
-                content: `❌ **${member.user.tag}** no está conectado a ninguna sala de voz.`,
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Sin canal de voz',
+                description: `**${member.user.tag}** no está conectado a ninguna sala de voz.`,
+                tone: 'warning',
+            }));
         }
 
         const botMember = interaction.guild.members.me;
         if (!botMember.permissions.has(PermissionFlagsBits.MoveMembers)) {
-            return interaction.reply({
-                content: '❌ No tengo el permiso **Mover Miembros** en este servidor.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: 'No tengo el permiso **Mover Miembros** en este servidor.',
+                tone: 'error',
+            }));
         }
 
         if (member.id === interaction.guild.ownerId || member.roles.highest.position >= botMember.roles.highest.position) {
-            return interaction.reply({
-                content: `❌ No puedo mover a **${member.user.tag}** porque tiene un rol igual o superior al mío o es el dueño del servidor.`,
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Jerarquía insuficiente',
+                description: `No puedo mover a **${member.user.tag}** porque tiene un rol igual o superior al mío o es el dueño del servidor.`,
+                tone: 'error',
+            }));
         }
 
         // Buscar salas de voz disponibles distintas a la actual
@@ -63,13 +67,14 @@ module.exports = {
             .filter(c => c.isVoiceBased() && c.id !== initialChannel.id);
 
         if (availableChannels.size === 0) {
-            return interaction.reply({
-                content: '❌ Se necesitan al menos 2 canales de voz en el servidor para ejecutar el ascensor fantasma.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Faltan salas de voz',
+                description: 'Se necesitan al menos 2 canales de voz en el servidor para ejecutar el ascensor fantasma.',
+                tone: 'warning',
+            }));
         }
 
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const channelList = Array.from(availableChannels.values());
         const visitedChannels = [];
@@ -98,24 +103,29 @@ module.exports = {
                 await finalVoice.setChannel(initialChannel, '👻 Fin del ascensor fantasma (regreso a sala original)').catch(() => {});
             }
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES?.WARN || 0xFFB74D)
-                .setTitle('👻  ¡Ascensor Fantasma Ejecutado!')
-                .setDescription(
+            const embed = makeEmbed({
+                title: '👻 ¡Ascensor Fantasma Ejecutado!',
+                tone: 'warning',
+                description:
                     `> 👤 **Víctima:** ${member} (\`${member.user.tag}\`)\n` +
                     `> 🏢 **Pisos recorridos:** \`${visitedChannels.length}\`\n` +
                     `> 📍 **Ruta del fantasma:** ${visitedChannels.map(name => `\`${name}\``).join(' ➔ ')}\n` +
                     `> 🚪 **Sala final restaurada:** <#${initialChannel.id}>\n\n` +
-                    `> 😈 *Quedó pensando que se le rompió Discord.*`
-                )
-                .setFooter({ text: 'Prophet Gaming  ·  Modo Fantasma de Voz' })
-                .setTimestamp();
+                    `> 😈 *Quedó pensando que se le rompió Discord.*`,
+                footer: 'Modo Fantasma de Voz',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed] });
         } catch (err) {
             console.error('[Ascensor] Error durante ascensor fantasma:', err);
             return interaction.editReply({
-                content: `❌ Ocurrió un error al intentar mover al usuario: Los detalles se registraron para el Staff.`
+                embeds: [makeEmbed({
+                    title: 'Error en ascensor',
+                    description: 'Ocurrió un error al intentar mover al usuario. Los detalles se registraron para el Staff.',
+                    tone: 'error',
+                    footer: 'Administración',
+                })]
             });
         }
     }

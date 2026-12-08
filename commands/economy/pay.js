@@ -1,10 +1,11 @@
 // ═══ COMANDO: /pay mejorado ═══
 const {
-    SlashCommandBuilder, EmbedBuilder,
+    SlashCommandBuilder, MessageFlags,
     ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType
 } = require('discord.js');
 const { stmts } = require('../../database');
 const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -28,43 +29,49 @@ module.exports = {
 
         // Validaciones rápidas
         if (target.id === userId) {
-            return interaction.reply({ embeds: [new EmbedBuilder().setColor(config.COLORES.ERROR || 0xEF5350).setDescription('> ❌ No podés transferirte a vos mismo.')], ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Transferencia inválida',
+                description: 'No podés transferirte monedas a vos mismo.',
+                tone: 'error',
+            }));
         }
         if (target.bot) {
-            return interaction.reply({ embeds: [new EmbedBuilder().setColor(config.COLORES.ERROR || 0xEF5350).setDescription('> ❌ No podés enviar dinero a un bot.')], ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Transferencia inválida',
+                description: 'No podés enviar dinero a un bot.',
+                tone: 'error',
+            }));
         }
 
         const eco = stmts.getEconomy(userId);
         if (eco.balance < amount) {
-            return interaction.reply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.ERROR || 0xEF5350)
-                    .setDescription(
-                        `> ❌ **Fondos insuficientes.**\n` +
-                        `> Querés enviar ${cur} \`${amount.toLocaleString()}\` pero solo tenés ${cur} \`${eco.balance.toLocaleString()}\` en efectivo.\n` +
-                        `> Te faltan ${cur} \`${(amount - eco.balance).toLocaleString()}\`.`
-                    )
-                ], ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Fondos insuficientes',
+                description:
+                    `Querés enviar **${cur} ${amount.toLocaleString('es-AR')}**, pero solo tenés **${cur} ${eco.balance.toLocaleString('es-AR')}** en efectivo.\n` +
+                    `Te faltan **${cur} ${(amount - eco.balance).toLocaleString('es-AR')}**.`,
+                tone: 'error',
+            }));
         }
 
         // ── Confirmación con botones ──
-        const confirmEmbed = new EmbedBuilder()
-            .setColor(config.COLORES.WARN || 0xFFB74D)
-            .setAuthor({ name: '💸  Confirmar Transferencia', iconURL: interaction.user.displayAvatarURL() })
-            .setDescription(
-                `> Estás por enviar **${cur} ${amount.toLocaleString()}** a ${target}.\n\n` +
-                `> 💵 Tu efectivo restante: **${cur} ${(eco.balance - amount).toLocaleString()}**\n\n` +
-                `> ⚠️ Las transferencias son **irreversibles**. ¿Confirmás?`
-            )
-            .setFooter({ text: 'Tenés 30 segundos para confirmar  ·  Prophet Economy' });
+        const confirmEmbed = makeEmbed({
+            title: '💸 Confirmar Transferencia',
+            iconURL: interaction.user.displayAvatarURL(),
+            tone: 'warning',
+            description:
+                `> Estás por enviar **${cur} ${amount.toLocaleString('es-AR')}** a ${target}.\n\n` +
+                `> 💵 Tu efectivo restante: **${cur} ${(eco.balance - amount).toLocaleString('es-AR')}**\n\n` +
+                `> ⚠️ Las transferencias son **irreversibles**. ¿Confirmás?`,
+            footer: 'Tenés 30 segundos para confirmar · Economía',
+        });
 
         const row = new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId('pay_confirm').setLabel('✅ Confirmar').setStyle(ButtonStyle.Success),
             new ButtonBuilder().setCustomId('pay_cancel').setLabel('❌ Cancelar').setStyle(ButtonStyle.Danger),
         );
 
-        const msg = await interaction.reply({ embeds: [confirmEmbed], components: [row], fetchReply: true, ephemeral: true });
+        const msg = await interaction.reply({ embeds: [confirmEmbed], components: [row], fetchReply: true, flags: MessageFlags.Ephemeral });
 
         const collector = msg.createMessageComponentCollector({
             componentType: ComponentType.Button,
@@ -76,7 +83,12 @@ module.exports = {
             if (i.customId === 'pay_cancel') {
                 collector.stop('cancelled');
                 return i.update({
-                    embeds: [new EmbedBuilder().setColor(0x546E7A).setDescription('> ❌ Transferencia cancelada.')],
+                    embeds: [makeEmbed({
+                        title: 'Transferencia cancelada',
+                        description: 'No se realizó ningún movimiento de saldo.',
+                        tone: 'info',
+                        footer: 'Economía',
+                    })],
                     components: []
                 });
             }
@@ -86,49 +98,56 @@ module.exports = {
             const transfer = stmts.transferMoney(userId, target.id, amount);
             if (!transfer.success) {
                 return i.update({
-                    embeds: [new EmbedBuilder().setColor(config.COLORES.ERROR || 0xEF5350)
-                        .setDescription(`> ❌ No se completó la transferencia: ${transfer.error || 'revisá tu saldo'}.`)],
+                    embeds: [makeEmbed({
+                        title: 'No se completó la transferencia',
+                        description: transfer.error || 'Revisá tu saldo e intentá nuevamente.',
+                        tone: 'error',
+                        footer: 'Economía',
+                    })],
                     components: []
                 });
             }
             const miSaldo = { balance: transfer.balance };
 
             await i.update({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.SUCCESS || 0x69F0AE)
-                    .setAuthor({ name: '💸  Transferencia completada', iconURL: interaction.user.displayAvatarURL() })
-                    .setDescription(
-                        `> ✅ **${cur} ${amount.toLocaleString()}** enviados a ${target}.\n\n` +
-                        `> 💵 Tu efectivo restante: **${cur} ${miSaldo.balance.toLocaleString()}**`
-                    )
-                    .setFooter({ text: 'Prophet Economy  ·  Se intentará notificar al receptor' })
-                    .setTimestamp()
-                ],
+                embeds: [makeEmbed({
+                    title: '💸 Transferencia completada',
+                    iconURL: interaction.user.displayAvatarURL(),
+                    tone: 'success',
+                    description:
+                        `> ✅ **${cur} ${amount.toLocaleString('es-AR')}** enviados a ${target}.\n\n` +
+                        `> 💵 Tu efectivo restante: **${cur} ${miSaldo.balance.toLocaleString('es-AR')}**`,
+                    footer: 'Economía · Se intentará notificar al receptor',
+                    timestamp: true,
+                })],
                 components: []
             });
             // DM al receptor
             try {
                 await target.send({
-                    embeds: [new EmbedBuilder()
-                        .setColor(config.COLORES.SUCCESS || 0x69F0AE)
-                        .setAuthor({ name: '💸  ¡Recibiste una transferencia!', iconURL: interaction.user.displayAvatarURL() })
-                        .setDescription(
-                            `> ${interaction.user} te envió **${cur} ${amount.toLocaleString()}**.\n` +
-                            `> El dinero ya está en tu efectivo.`
-                        )
-                        .setFooter({ text: 'Prophet Economy' })
-                        .setTimestamp()
-                    ]
+                    embeds: [makeEmbed({
+                        title: '💸 ¡Recibiste una transferencia!',
+                        iconURL: interaction.user.displayAvatarURL(),
+                        tone: 'success',
+                        description:
+                            `> ${interaction.user} te envió **${cur} ${amount.toLocaleString('es-AR')}**.\n` +
+                            `> El dinero ya está en tu efectivo.`,
+                        footer: 'Economía',
+                        timestamp: true,
+                    })]
                 });
             } catch (_) { /* DMs cerrados */ }
-
-
         });
 
         collector.on('end', (_, reason) => {
             if (reason === 'time') {
                 interaction.editReply({
-                    embeds: [new EmbedBuilder().setColor(0x546E7A).setDescription('> ⏰ Confirmación expirada. Transferencia cancelada.')],
+                    embeds: [makeEmbed({
+                        title: 'Confirmación expirada',
+                        description: 'Pasaron 30 segundos sin confirmación. La transferencia fue cancelada.',
+                        tone: 'warning',
+                        footer: 'Economía',
+                    })],
                     components: []
                 }).catch(() => { });
             }

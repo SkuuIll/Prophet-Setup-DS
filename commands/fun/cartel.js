@@ -3,9 +3,10 @@
 // Generar carteles/pósters personalizados
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, AttachmentBuilder } = require('discord.js');
+const { SlashCommandBuilder, AttachmentBuilder } = require('discord.js');
 const Canvas = require('@napi-rs/canvas');
 const axios = require('axios');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 const TEMPLATES = {
     'wanted': {
@@ -75,20 +76,24 @@ module.exports = {
             const buffer = await this.generatePoster(tipo, titulo, subtitulo, imagenUrl, pie, interaction.user);
             const attachment = new AttachmentBuilder(buffer, { name: 'cartel.png' });
 
-            const embed = new EmbedBuilder()
-                .setTitle('🖼️ Cartel Generado')
-                .setImage('attachment://cartel.png')
-                .setColor(0x673AB7)
-                .setFooter({ text: `Tipo: ${TEMPLATES[tipo].name}` });
+            const embed = makeEmbed({
+                title: '🖼️ Cartel generado',
+                description: `Diseño **${TEMPLATES[tipo].name}** generado para ${interaction.user}.`,
+                image: 'attachment://cartel.png',
+                tone: 'primary',
+                footer: `Diversión · Tipo: ${TEMPLATES[tipo].name}`,
+            });
 
             return interaction.editReply({ embeds: [embed], files: [attachment] });
 
         } catch (error) {
             console.error('Error generando cartel:', error);
-            return interaction.editReply({ 
-                content: `❌ Error al generar el cartel: Los detalles se registraron para el Staff.`, 
-                ephemeral: true 
-            });
+            return interaction.editReply(notice({
+                title: 'Error generando cartel',
+                description: 'No pudimos generar el cartel. Los detalles se registraron para el Staff.',
+                tone: 'error',
+                privateReply: false,
+            }));
         }
     },
 

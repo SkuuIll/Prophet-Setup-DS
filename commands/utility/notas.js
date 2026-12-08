@@ -3,8 +3,9 @@
 // Sistema de notas personales privadas
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { _db: db } = require('../../database');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -101,18 +102,20 @@ module.exports = {
 
         const noteId = stmt.lastInsertRowid;
 
-        const embed = new EmbedBuilder()
-            .setTitle('📝 Nota Creada')
-            .setDescription(`**${titulo}**`)
-            .addFields(
+        const embed = makeEmbed({
+            title: '📝 Nota Creada',
+            description: `**${titulo}**`,
+            tone: 'success',
+            fields: [
                 { name: '📄 Contenido', value: contenido.substring(0, 1024), inline: false },
                 { name: '🏷️ Categoría', value: categoria, inline: true },
                 { name: '🆔 ID', value: `#${noteId}`, inline: true }
-            )
-            .setColor(0x4CAF50)
-            .setTimestamp();
+            ],
+            footer: 'Notas personales',
+            timestamp: true,
+        });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     },
 
     async verNotas(interaction, userId) {
@@ -132,30 +135,34 @@ module.exports = {
         const notas = stmt.all(...params);
 
         if (notas.length === 0) {
-            return interaction.reply({ 
-                content: '📋 No tenés notas guardadas.' + (categoria ? ` en la categoría "${categoria}"` : ''), 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Sin notas',
+                description: 'No tenés notas guardadas' + (categoria ? ` en la categoría "${categoria}".` : '.'),
+                tone: 'info',
+            }));
         }
 
-        const embed = new EmbedBuilder()
-            .setTitle('📝 Mis Notas')
-            .setDescription(`Total: **${notas.length}** notas`)
-            .setColor(0x2196F3)
-            .setTimestamp();
-
-        notas.forEach(nota => {
-            const preview = nota.content.length > 100 
-                ? nota.content.substring(0, 100) + '...' 
+        const fields = notas.map(nota => {
+            const preview = nota.content.length > 100
+                ? nota.content.substring(0, 100) + '...'
                 : nota.content;
-            embed.addFields({
+            return {
                 name: `#${nota.id} · ${nota.title}`,
-                value: `${preview}\n🏷️ ${nota.category} · <t:${Math.floor(nota.created_at/1000)}:R>`,
+                value: `${preview}\n🏷️ ${nota.category} · <t:${Math.floor(nota.created_at / 1000)}:R>`,
                 inline: false
-            });
+            };
         });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        const embed = makeEmbed({
+            title: '📝 Mis Notas',
+            description: `Total: **${notas.length}** notas`,
+            tone: 'info',
+            fields,
+            footer: 'Notas personales',
+            timestamp: true,
+        });
+
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     },
 
     async editarNota(interaction, userId) {
@@ -168,10 +175,11 @@ module.exports = {
         const nota = stmt.get(notaId, userId);
 
         if (!nota) {
-            return interaction.reply({ 
-                content: '❌ No encontré esa nota o no te pertenece.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Nota no encontrada',
+                description: 'No encontré esa nota o no te pertenece.',
+                tone: 'warning',
+            }));
         }
 
         const titulo = nuevoTitulo || nota.title;
@@ -183,14 +191,16 @@ module.exports = {
             WHERE id = ?
         `).run(titulo, contenido, Date.now(), notaId);
 
-        const embed = new EmbedBuilder()
-            .setTitle('✏️ Nota Actualizada')
-            .setDescription(`**${titulo}**`)
-            .addFields({ name: '📄 Contenido', value: contenido.substring(0, 1024), inline: false })
-            .setColor(0xFF9800)
-            .setTimestamp();
+        const embed = makeEmbed({
+            title: '✏️ Nota Actualizada',
+            description: `**${titulo}**`,
+            tone: 'warning',
+            fields: [{ name: '📄 Contenido', value: contenido.substring(0, 1024), inline: false }],
+            footer: 'Notas personales',
+            timestamp: true,
+        });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     },
 
     async eliminarNota(interaction, userId) {
@@ -200,18 +210,20 @@ module.exports = {
         const nota = stmt.get(notaId, userId);
 
         if (!nota) {
-            return interaction.reply({ 
-                content: '❌ No encontré esa nota o no te pertenece.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Nota no encontrada',
+                description: 'No encontré esa nota o no te pertenece.',
+                tone: 'warning',
+            }));
         }
 
         db.prepare('DELETE FROM user_notes WHERE id = ?').run(notaId);
 
-        return interaction.reply({ 
-            content: `🗑️ Nota **"${nota.title}"** eliminada correctamente.`, 
-            ephemeral: true 
-        });
+        return interaction.reply(notice({
+            title: 'Nota eliminada',
+            description: `🗑️ Nota **"${nota.title}"** eliminada correctamente.`,
+            tone: 'success',
+        }));
     },
 
     async buscarNotas(interaction, userId) {
@@ -225,26 +237,28 @@ module.exports = {
         const notas = stmt.all(userId, `%${termino}%`, `%${termino}%`);
 
         if (notas.length === 0) {
-            return interaction.reply({ 
-                content: `🔍 No encontré notas con "${termino}".`, 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Sin coincidencias',
+                description: `No encontré notas que coincidan con **"${termino}"**.`,
+                tone: 'info',
+            }));
         }
 
-        const embed = new EmbedBuilder()
-            .setTitle(`🔍 Resultados: "${termino}"`)
-            .setDescription(`Encontradas: **${notas.length}** notas`)
-            .setColor(0x9C27B0)
-            .setTimestamp();
+        const fields = notas.slice(0, 10).map(nota => ({
+            name: `#${nota.id} · ${nota.title}`,
+            value: nota.content.substring(0, 100) + (nota.content.length > 100 ? '...' : ''),
+            inline: false
+        }));
 
-        notas.slice(0, 10).forEach(nota => {
-            embed.addFields({
-                name: `#${nota.id} · ${nota.title}`,
-                value: nota.content.substring(0, 100) + (nota.content.length > 100 ? '...' : ''),
-                inline: false
-            });
+        const embed = makeEmbed({
+            title: `🔍 Resultados: "${termino}"`,
+            description: `Encontradas: **${notas.length}** notas`,
+            tone: 'primary',
+            fields,
+            footer: 'Notas personales',
+            timestamp: true,
         });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     }
 };

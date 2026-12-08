@@ -1,6 +1,6 @@
-const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const { stmts } = require('../../database');
-const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -12,17 +12,14 @@ module.exports = {
         const logs = stmts.getLogs(15);
 
         if (logs.length === 0) {
-            return interaction.reply({ content: '📭 No hay acciones registradas en la memoria todavía.', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Memoria vacía',
+                description: 'No hay acciones registradas en la memoria todavía.',
+                tone: 'info',
+            }));
         }
 
-        const embed = new EmbedBuilder()
-            .setColor(config.COLORES.PRINCIPAL || 0xF5C542)
-            .setTitle('🧠 Memoria del Sistema — Últimas Acciones')
-            .setDescription('Aquí tienes los últimos eventos registrados por el bot:')
-            .setTimestamp()
-            .setFooter({ text: 'Prophet Bot v2.9 • Memoria persistente' });
-
-        logs.forEach((log, i) => {
+        const fields = logs.map(log => {
             const time = new Date(log.timestamp).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             let details = '';
 
@@ -51,10 +48,10 @@ module.exports = {
                     details = `🎵 Sonando: **${log.details.song}**\n👤 Pedida por: \`${log.details.requestedBy}\``;
                     break;
                 case 'MUSIC_END':
-                    details = `📭 La cola de música terminó.`;
+                    details = '📭 La cola de música terminó.';
                     break;
                 case 'MUSIC_DISCONNECT':
-                    details = `🔌 El bot se desconectó del canal de voz.`;
+                    details = '🔌 El bot se desconectó del canal de voz.';
                     break;
                 case 'SYSTEM_UNBAN':
                     details = `🔓 Usuario <@${log.details.userId}> desbaneado automáticamente.`;
@@ -63,10 +60,20 @@ module.exports = {
                     details = JSON.stringify(log.details);
             }
 
-            embed.addFields({
+            return {
                 name: `[${time}] ${log.type}`,
-                value: details || 'Sin detalles'
-            });
+                value: details || 'Sin detalles',
+                inline: false,
+            };
+        });
+
+        const embed = makeEmbed({
+            title: '🧠 Memoria del Sistema — Últimas Acciones',
+            description: 'Últimos eventos registrados por el bot:',
+            tone: 'primary',
+            fields,
+            footer: 'Memoria persistente',
+            timestamp: true,
         });
 
         await interaction.reply({ embeds: [embed] });

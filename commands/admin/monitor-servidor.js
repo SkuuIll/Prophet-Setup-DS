@@ -1,8 +1,9 @@
 // ═══ COMANDO: /monitor-servidor ═══
 
-const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { stmts } = require('../../database');
 const { checkServerNow } = require('../../modules/gameServerMonitor');
+const { makeEmbed } = require('../../utils/discordUI');
 
 const GAME_ICONS = {
     minecraft: '⛏️', cs2: '🔫', csgo: '🔫', valorant: '💥',
@@ -39,7 +40,7 @@ module.exports = {
         ),
 
     async execute(interaction) {
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const sub = interaction.options.getSubcommand();
 
         if (sub === 'agregar') {
@@ -53,17 +54,17 @@ module.exports = {
             stmts.addGameServer(interaction.guild.id, ip, port, game, canal.id, rol?.id || null, label);
 
             const icon = GAME_ICONS[game] || '🎮';
-            const embed = new EmbedBuilder()
-                .setColor(0x69F0AE)
-                .setAuthor({ name: `${icon}  Servidor agregado` })
-                .setDescription(
+            const embed = makeEmbed({
+                title: `${icon} Servidor agregado`,
+                tone: 'success',
+                description:
                     `> ✅ **${label}** ahora está siendo monitoreado\n` +
                     `> 🌐 **IP:** \`${ip}:${port}\`\n` +
                     `> 🎮 **Juego:** ${game}\n` +
-                    `> 📢 **Canal de alertas:** ${canal}\n` +
-                    (rol ? `> 🔔 **Ping:** ${rol}` : '')
-                )
-                .setFooter({ text: 'Prophet  ·  Game Monitor  ·  Chequeo cada 3 minutos' });
+                    `> 📢 **Canal de alertas:** ${canal}` +
+                    (rol ? `\n> 🔔 **Ping:** ${rol}` : ''),
+                footer: 'Game Monitor · Chequeo cada 3 minutos',
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }
@@ -72,54 +73,82 @@ module.exports = {
             const ip = interaction.options.getString('ip').trim();
             const removed = stmts.removeGameServer(interaction.guild.id, ip);
             return interaction.editReply({
-                content: removed ? `✅ Servidor \`${ip}\` eliminado del monitoreo.` : `❌ No encontré ese servidor en la lista.`
+                embeds: [makeEmbed({
+                    title: removed ? 'Servidor eliminado' : 'No encontrado',
+                    description: removed ? `✅ Servidor \`${ip}\` eliminado del monitoreo.` : 'No encontré ese servidor en la lista.',
+                    tone: removed ? 'success' : 'warning',
+                    footer: 'Game Monitor',
+                })]
             });
         }
 
         if (sub === 'lista') {
             const servers = stmts.getGameServers(interaction.guild.id);
-            if (!servers.length) return interaction.editReply({ content: '> ℹ️ No hay servidores configurados.' });
+            if (!servers.length) {
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Sin servidores',
+                        description: 'No hay servidores configurados.',
+                        tone: 'info',
+                        footer: 'Game Monitor',
+                    })]
+                });
+            }
 
-            const embed = new EmbedBuilder()
-                .setColor(0x42A5F5)
-                .setAuthor({ name: '🎮  Servidores monitoreados' })
-                .setDescription(
-                    servers.map((s, i) => {
-                        const icon = GAME_ICONS[s.game?.toLowerCase()] || '🎮';
-                        return `**${i + 1}.** ${icon} **${s.label}** — \`${s.ip}:${s.port}\`\n` +
-                            `> Estado: ${s.last_status ? '✅ Online' : '🔴 Offline'}  ·  Canal: <#${s.discord_channel}>`;
-                    }).join('\n\n')
-                )
-                .setFooter({ text: `${servers.length} servidor${servers.length !== 1 ? 'es' : ''}  ·  Chequeo cada 3 minutos` });
+            const embed = makeEmbed({
+                title: '🎮 Servidores monitoreados',
+                tone: 'info',
+                description: servers.map((s, i) => {
+                    const icon = GAME_ICONS[s.game?.toLowerCase()] || '🎮';
+                    return `**${i + 1}.** ${icon} **${s.label}** — \`${s.ip}:${s.port}\`\n` +
+                        `> Estado: ${s.last_status ? '✅ Online' : '🔴 Offline'}  ·  Canal: <#${s.discord_channel}>`;
+                }).join('\n\n'),
+                footer: `${servers.length} servidor${servers.length !== 1 ? 'es' : ''} · Chequeo cada 3 minutos`,
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }
 
         if (sub === 'estado') {
             const servers = stmts.getGameServers(interaction.guild.id);
-            if (!servers.length) return interaction.editReply({ content: '> ℹ️ No hay servidores configurados.' });
+            if (!servers.length) {
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Sin servidores',
+                        description: 'No hay servidores configurados.',
+                        tone: 'info',
+                        footer: 'Game Monitor',
+                    })]
+                });
+            }
 
-            await interaction.editReply({ content: '⏳ Chequeando servidores...' });
+            await interaction.editReply({
+                embeds: [makeEmbed({
+                    title: '⏳ Chequeando servidores...',
+                    description: 'Consultando estado y latencia en tiempo real...',
+                    tone: 'info',
+                    footer: 'Game Monitor',
+                })]
+            });
 
             const resultados = await Promise.all(servers.map(async s => {
                 const { online, latency } = await checkServerNow(s.ip, s.port);
                 return { ...s, online, latency };
             }));
 
-            const embed = new EmbedBuilder()
-                .setColor(0x42A5F5)
-                .setAuthor({ name: '🎮  Estado actual de servidores' })
-                .setDescription(
-                    resultados.map(s => {
-                        const icon = GAME_ICONS[s.game?.toLowerCase()] || '🎮';
-                        const status = s.online ? `✅ Online (\`${s.latency}ms\`)` : '🔴 Offline';
-                        return `${icon} **${s.label}** — ${status}\n> \`${s.ip}:${s.port}\``;
-                    }).join('\n\n')
-                )
-                .setTimestamp()
-                .setFooter({ text: 'Prophet  ·  Chequeo en tiempo real' });
+            const embed = makeEmbed({
+                title: '🎮 Estado actual de servidores',
+                tone: 'info',
+                description: resultados.map(s => {
+                    const icon = GAME_ICONS[s.game?.toLowerCase()] || '🎮';
+                    const status = s.online ? `✅ Online (\`${s.latency}ms\`)` : '🔴 Offline';
+                    return `${icon} **${s.label}** — ${status}\n> \`${s.ip}:${s.port}\``;
+                }).join('\n\n'),
+                footer: 'Chequeo en tiempo real',
+                timestamp: true,
+            });
 
-            return interaction.editReply({ content: '', embeds: [embed] });
+            return interaction.editReply({ embeds: [embed] });
         }
     }
 };

@@ -3,8 +3,9 @@
 // Descargar audio/video de YouTube
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const axios = require('axios');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -72,9 +73,13 @@ module.exports = {
         // Extraer ID del video
         const videoId = this.extractVideoId(url);
         if (!videoId) {
-            return interaction.editReply({ 
-                content: '❌ URL de YouTube inválida. Usa una URL válida de YouTube.', 
-                ephemeral: true 
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'URL de YouTube inválida',
+                    description: 'Ingresá una URL válida de YouTube o un ID de video de 11 caracteres.',
+                    tone: 'warning',
+                    footer: 'YouTube',
+                })],
             });
         }
 
@@ -82,17 +87,19 @@ module.exports = {
             // Obtener info del video
             const info = await this.getVideoInfo(videoId);
 
-            const embed = new EmbedBuilder()
-                .setTitle('🎵 Audio de YouTube')
-                .setDescription(`**${info.title}**`)
-                .addFields(
+            const embed = makeEmbed({
+                title: '🎵 Audio de YouTube',
+                description: `**${info.title}**`,
+                color: 0xFF0000,
+                thumbnail: info.thumbnail,
+                fields: [
                     { name: '👤 Canal', value: info.author, inline: true },
                     { name: '⏱️ Duración', value: info.duration, inline: true },
                     { name: '👁️ Vistas', value: this.formatNumber(info.views), inline: true }
-                )
-                .setThumbnail(info.thumbnail)
-                .setColor(0xFF0000)
-                .setTimestamp();
+                ],
+                footer: 'YouTube · Servicios externos',
+                timestamp: true,
+            });
 
             const row = new ActionRowBuilder()
                 .addComponents(
@@ -110,17 +117,20 @@ module.exports = {
                         .setURL(`https://www.onlymp3.to/download/?video=https://www.youtube.com/watch?v=${videoId}`)
                 );
 
-            return interaction.editReply({ 
-                content: '⚠️ **Nota:** Por restricciones de YouTube, uso servicios de terceros para la descarga. Haz clic en los botones:',
-                embeds: [embed], 
-                components: [row] 
+            return interaction.editReply({
+                embeds: [embed],
+                components: [row]
             });
 
         } catch (error) {
             console.error('Error obteniendo info YouTube:', error);
-            return interaction.editReply({ 
-                content: '❌ No pude obtener información del video. Verifica la URL.', 
-                ephemeral: true 
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'Video no disponible',
+                    description: 'No pude obtener información del video. Verificá la URL.',
+                    tone: 'error',
+                    footer: 'YouTube',
+                })],
             });
         }
     },
@@ -131,23 +141,32 @@ module.exports = {
 
         const videoId = this.extractVideoId(url);
         if (!videoId) {
-            return interaction.editReply({ content: '❌ URL inválida.', ephemeral: true });
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'URL inválida',
+                    description: 'Ingresá una URL válida de YouTube.',
+                    tone: 'warning',
+                    footer: 'YouTube',
+                })],
+            });
         }
 
         try {
             const info = await this.getVideoInfo(videoId);
 
-            const embed = new EmbedBuilder()
-                .setTitle('🎬 Video de YouTube')
-                .setDescription(`**${info.title}**`)
-                .addFields(
+            const embed = makeEmbed({
+                title: '🎬 Video de YouTube',
+                description: `**${info.title}**`,
+                color: 0xFF0000,
+                thumbnail: info.thumbnail,
+                fields: [
                     { name: '👤 Canal', value: info.author, inline: true },
                     { name: '📺 Calidad', value: `${calidad}p`, inline: true },
                     { name: '⏱️ Duración', value: info.duration, inline: true }
-                )
-                .setThumbnail(info.thumbnail)
-                .setColor(0xFF0000)
-                .setTimestamp();
+                ],
+                footer: 'YouTube · Seleccioná la calidad en el sitio',
+                timestamp: true,
+            });
 
             const row = new ActionRowBuilder()
                 .addComponents(
@@ -165,15 +184,21 @@ module.exports = {
                         .setURL(`https://yt1s.com/youtube-to-mp4?q=https://www.youtube.com/watch?v=${videoId}`)
                 );
 
-            return interaction.editReply({ 
-                content: '⚠️ **Nota:** Selecciona la calidad deseada en el sitio de descarga:',
-                embeds: [embed], 
-                components: [row] 
+            return interaction.editReply({
+                embeds: [embed],
+                components: [row]
             });
 
         } catch (error) {
             console.error('Error:', error);
-            return interaction.editReply({ content: '❌ Error al procesar el video.', ephemeral: true });
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'Error procesando video',
+                    description: 'No pudimos procesar el video en este momento.',
+                    tone: 'error',
+                    footer: 'YouTube',
+                })],
+            });
         }
     },
 
@@ -182,17 +207,26 @@ module.exports = {
 
         const videoId = this.extractVideoId(url);
         if (!videoId) {
-            return interaction.editReply({ content: '❌ URL inválida.', ephemeral: true });
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'URL inválida',
+                    description: 'Ingresá una URL válida de YouTube.',
+                    tone: 'warning',
+                    footer: 'YouTube',
+                })],
+            });
         }
 
         try {
             const info = await this.getVideoInfo(videoId);
 
-            const embed = new EmbedBuilder()
-                .setTitle('📋 Info del Video')
-                .setURL(`https://www.youtube.com/watch?v=${videoId}`)
-                .setDescription(`**${info.title}**`)
-                .addFields(
+            const embed = makeEmbed({
+                title: '📋 Info del Video',
+                url: `https://www.youtube.com/watch?v=${videoId}`,
+                description: `**${info.title}**`,
+                color: 0xFF0000,
+                image: info.thumbnail,
+                fields: [
                     { name: '👤 Canal', value: info.author, inline: true },
                     { name: '🆔 Video ID', value: videoId, inline: true },
                     { name: '📅 Publicado', value: info.uploadDate || 'Desconocido', inline: true },
@@ -201,10 +235,10 @@ module.exports = {
                     { name: '💬 Comentarios', value: this.formatNumber(info.comments), inline: true },
                     { name: '⏱️ Duración', value: info.duration, inline: true },
                     { name: '📝 Tags', value: info.keywords?.slice(0, 5).join(', ') || 'N/A', inline: false }
-                )
-                .setImage(info.thumbnail)
-                .setColor(0xFF0000)
-                .setTimestamp();
+                ],
+                footer: 'YouTube',
+                timestamp: true,
+            });
 
             const row = new ActionRowBuilder()
                 .addComponents(
@@ -218,7 +252,14 @@ module.exports = {
 
         } catch (error) {
             console.error('Error obteniendo info:', error);
-            return interaction.editReply({ content: '❌ No pude obtener la información.', ephemeral: true });
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'Video no disponible',
+                    description: 'No pude obtener la información del video.',
+                    tone: 'error',
+                    footer: 'YouTube',
+                })],
+            });
         }
     },
 
@@ -227,17 +268,24 @@ module.exports = {
 
         const videoId = this.extractVideoId(url);
         if (!videoId) {
-            return interaction.editReply({ content: '❌ URL inválida.', ephemeral: true });
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'URL inválida',
+                    description: 'Ingresá una URL válida de YouTube.',
+                    tone: 'warning',
+                    footer: 'YouTube',
+                })],
+            });
         }
 
-        const qualities = ['maxresdefault', 'hqdefault', 'mqdefault', 'default'];
-
-        const embed = new EmbedBuilder()
-            .setTitle('🖼️ Miniaturas de YouTube')
-            .setDescription(`Miniaturas disponibles para el video \`${videoId}\``)
-            .setColor(0xFF0000)
-            .setImage(`https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`)
-            .setTimestamp();
+        const embed = makeEmbed({
+            title: '🖼️ Miniaturas de YouTube',
+            description: `Miniaturas disponibles para el video \`${videoId}\``,
+            color: 0xFF0000,
+            image: `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
+            footer: 'YouTube',
+            timestamp: true,
+        });
 
         const row = new ActionRowBuilder()
             .addComponents(

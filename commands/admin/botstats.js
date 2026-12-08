@@ -1,8 +1,8 @@
 // ═══ COMANDO: /botstats — Diagnóstico completo del bot (Solo admins) ═══
-const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
-const config = require('../../config');
-const { stmts, _db } = require('../../database');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { _db } = require('../../database');
 const os = require('os');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -11,7 +11,7 @@ module.exports = {
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
     async execute(interaction, client) {
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         // ── Memoria ──
         const mem = process.memoryUsage();
@@ -79,11 +79,12 @@ module.exports = {
         const platform = `${os.type()} ${os.release()}`;
         const cpuUsage = os.loadavg();
 
-        const embed = new EmbedBuilder()
-            .setColor(config.COLORES.PRINCIPAL)
-            .setAuthor({ name: '📊  Prophet Bot — Diagnóstico', iconURL: client.user.displayAvatarURL() })
-            .setDescription(`Reporte completo del estado del sistema.\n\u200b`)
-            .addFields(
+        const embed = makeEmbed({
+            title: '📊 Prophet Bot — Diagnóstico',
+            iconURL: client.user.displayAvatarURL(),
+            tone: 'primary',
+            description: 'Reporte completo del estado del sistema.',
+            fields: [
                 {
                     name: '🖥️ Sistema',
                     value: [
@@ -150,9 +151,10 @@ module.exports = {
                     ].join('\n'),
                     inline: true
                 },
-            )
-            .setFooter({ text: `Prophet Bot v2.9  ·  ${totalUsers} usuarios · ${client.commands.size} comandos` })
-            .setTimestamp();
+            ],
+            footer: `Diagnóstico · ${totalUsers} usuarios · ${client.commands.size} comandos`,
+            timestamp: true,
+        });
 
         await interaction.editReply({ embeds: [embed] });
     }

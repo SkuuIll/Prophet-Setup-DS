@@ -1,7 +1,8 @@
 // ═══ COMANDO: /userinfo — Info de usuario premium ═══
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const { stmts } = require('../../database');
 const config = require('../../config');
+const { makeEmbed } = require('../../utils/discordUI');
 
 const BADGES = {
     Staff: '<:staff:1205553424800583741>',
@@ -58,32 +59,23 @@ module.exports = {
             else if (activity.type === 4) activityStr = `\n> 💬 *${activity.state || activity.name}*`;
         }
 
-        const embed = new EmbedBuilder()
-            .setColor(member?.displayHexColor !== '#000000' ? member?.displayHexColor : config.COLORES.INFO || 0x3498DB)
-            .setAuthor({ name: fullUser.globalName || user.username, iconURL: user.displayAvatarURL() })
-            .setThumbnail(user.displayAvatarURL({ size: 512 }))
-            .setDescription(
-                `> ${statusStr}${activityStr}\n` +
-                `> 🏷️ **Insignias:** ${badgeStr}\n` +
-                (user.bot ? '> 🤖 **Bot verificado**\n' : '')
-            )
-            .addFields(
-                { name: '🆔 ID', value: `\`${user.id}\``, inline: true },
-                { name: '📅 Cuenta creada', value: `<t:${Math.floor(user.createdTimestamp / 1000)}:R>`, inline: true },
-            );
+        const fields = [
+            { name: '🆔 ID', value: `\`${user.id}\``, inline: true },
+            { name: '📅 Cuenta creada', value: `<t:${Math.floor(user.createdTimestamp / 1000)}:R>`, inline: true },
+        ];
 
         if (member) {
-            embed.addFields(
+            fields.push(
                 { name: '📥 Se unió', value: `<t:${Math.floor(member.joinedTimestamp / 1000)}:R>`, inline: true },
                 { name: '📊 Posición', value: `\`${joinPos}\``, inline: true },
             );
 
             if (member.nickname) {
-                embed.addFields({ name: '✏️ Apodo', value: member.nickname, inline: true });
+                fields.push({ name: '✏️ Apodo', value: member.nickname, inline: true });
             }
 
             if (member.premiumSinceTimestamp) {
-                embed.addFields({ name: '💎 Boost', value: `<t:${Math.floor(member.premiumSinceTimestamp / 1000)}:R>`, inline: true });
+                fields.push({ name: '💎 Boost', value: `<t:${Math.floor(member.premiumSinceTimestamp / 1000)}:R>`, inline: true });
             }
 
             // Roles
@@ -93,7 +85,7 @@ module.exports = {
                 .map(r => `<@&${r.id}>`)
                 .slice(0, 20);
             if (roles.length > 0) {
-                embed.addFields({ name: `🏷️ Roles (${member.roles.cache.size - 1})`, value: roles.join(' ') });
+                fields.push({ name: `🏷️ Roles (${member.roles.cache.size - 1})`, value: roles.join(' ') });
             }
         }
 
@@ -103,11 +95,11 @@ module.exports = {
             if (levelData && levelData.level > 0) {
                 const voiceMins = levelData.voice_minutes || 0;
                 const voiceStr = voiceMins >= 60 ? `${Math.floor(voiceMins / 60)}h ${voiceMins % 60}m` : `${voiceMins}m`;
-                embed.addFields({
+                fields.push({
                     name: '📊 Actividad',
                     value:
-                        `> 📈 Nv.**${levelData.level}** · \`${(levelData.xp || 0).toLocaleString()} XP\`\n` +
-                        `> 💬 \`${(levelData.messages || 0).toLocaleString()}\` msgs · 🎙️ \`${voiceStr}\` en voz\n` +
+                        `> 📈 Nv.**${levelData.level}** · \`${(levelData.xp || 0).toLocaleString('es-AR')} XP\`\n` +
+                        `> 💬 \`${(levelData.messages || 0).toLocaleString('es-AR')}\` msgs · 🎙️ \`${voiceStr}\` en voz\n` +
                         `> 🔥 Racha: \`${levelData.message_streak || 0}\` días · ⭐ Rep: \`${levelData.reputation || 0}\``
                 });
             }
@@ -117,7 +109,7 @@ module.exports = {
         try {
             const warns = stmts.countWarns(user.id);
             if (warns && warns.total > 0) {
-                embed.addFields({ name: '⚠️ Warns', value: `\`${warns.total}\` advertencia${warns.total !== 1 ? 's' : ''}`, inline: true });
+                fields.push({ name: '⚠️ Warns', value: `\`${warns.total}\` advertencia${warns.total !== 1 ? 's' : ''}`, inline: true });
             }
         } catch { }
 
@@ -127,20 +119,29 @@ module.exports = {
             if (eco && (eco.balance > 0 || eco.bank > 0)) {
                 const total = eco.balance + eco.bank;
                 const cur = config.ECONOMIA.CURRENCY;
-                embed.addFields({
+                fields.push({
                     name: '💰 Economía',
-                    value: `> 💵 \`${cur} ${eco.balance.toLocaleString()}\` · 🏦 \`${cur} ${eco.bank.toLocaleString()}\` · 💎 Total: \`${cur} ${total.toLocaleString()}\``,
+                    value: `> 💵 \`${cur} ${eco.balance.toLocaleString('es-AR')}\` · 🏦 \`${cur} ${eco.bank.toLocaleString('es-AR')}\` · 💎 Total: \`${cur} ${total.toLocaleString('es-AR')}\``,
                     inline: false
                 });
             }
         } catch { }
 
-        // Banner
-        if (fullUser.bannerURL?.()) {
-            embed.setImage(fullUser.bannerURL({ size: 1024 }));
-        }
-
-        embed.setFooter({ text: 'Prophet Gaming  ·  User Info' }).setTimestamp();
+        const embed = makeEmbed({
+            title: fullUser.globalName || user.username,
+            iconURL: user.displayAvatarURL(),
+            thumbnail: user.displayAvatarURL({ size: 512 }),
+            image: fullUser.bannerURL?.({ size: 1024 }) || undefined,
+            color: member?.displayHexColor && member.displayHexColor !== '#000000' ? member.displayHexColor : undefined,
+            tone: 'info',
+            description:
+                `> ${statusStr}${activityStr}\n` +
+                `> 🏷️ **Insignias:** ${badgeStr}` +
+                (user.bot ? '\n> 🤖 **Bot verificado**' : ''),
+            fields,
+            footer: 'User Info',
+            timestamp: true,
+        });
 
         await interaction.editReply({ embeds: [embed] });
     }

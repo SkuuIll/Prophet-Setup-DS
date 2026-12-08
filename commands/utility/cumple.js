@@ -1,7 +1,7 @@
 // ═══ COMANDO: /cumple ═══
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const { stmts } = require('../../database');
-const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 const MESES = [
     'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -42,20 +42,22 @@ module.exports = {
 
             // Regex para DD/MM
             if (!/^(0[1-9]|[12][0-9]|3[01])\/(0[1-9]|1[012])$/.test(fecha)) {
-                return interaction.reply({
-                    content: '❌ **Formato inválido**. Usá el formato Día/Mes. Ejemplo: `15/05` (Para el 15 de Mayo)',
-                    ephemeral: true
-                });
+                return interaction.reply(notice({
+                    title: 'Formato inválido',
+                    description: 'Usá el formato Día/Mes. Ejemplo: `15/05` (para el 15 de mayo).',
+                    tone: 'warning',
+                }));
             }
 
             stmts.setBirthday(interaction.user.id, fecha);
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES.EXITO || 0x69F0AE)
-                .setAuthor({ name: '🎂 Cumpleaños Guardado' })
-                .setDescription(`Genial, ${interaction.user.username}! He guardado el **${fecha}** como tu cumpleaños.\n\nA la medianoche de tu día te daremos una sorpresa 🎉`)
-                .setFooter({ text: 'Prophet Gaming' })
-                .setTimestamp();
+            const embed = makeEmbed({
+                title: '🎂 Cumpleaños guardado',
+                tone: 'success',
+                description: `¡Genial, ${interaction.user.username}! Guardé el **${fecha}** como tu cumpleaños.\n\nA la medianoche de tu día te daremos una sorpresa 🎉`,
+                footer: 'Cumpleaños',
+                timestamp: true,
+            });
 
             return interaction.reply({ embeds: [embed] });
         }
@@ -65,7 +67,14 @@ module.exports = {
 
             const usersWithBirthday = stmts.getAllBirthdays();
             if (!usersWithBirthday || usersWithBirthday.length === 0) {
-                return interaction.editReply({ content: '🎂 Todavía nadie registró su cumpleaños en el servidor. ¡Sé el primero con `/cumple set`!' });
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: '🎂 Cumpleaños del servidor',
+                        description: 'Todavía nadie registró su cumpleaños. ¡Sé el primero con `/cumple set`!',
+                        tone: 'info',
+                        footer: 'Cumpleaños',
+                    })],
+                });
             }
 
             const parsedList = [];
@@ -80,16 +89,17 @@ module.exports = {
             parsedList.sort((a, b) => a.dias - b.dias);
             const proximos = parsedList.slice(0, 10);
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES.PRINCIPAL || 0xBB86FC)
-                .setTitle('🎂  Próximos Cumpleaños')
-                .setDescription(proximos.map((item, idx) => {
+            const embed = makeEmbed({
+                title: '🎂 Próximos Cumpleaños',
+                tone: 'primary',
+                description: proximos.map((item, idx) => {
                     const icon = item.dias === 0 ? '🎉' : '📅';
                     const diasTexto = item.dias === 0 ? '**¡HOY!** 🎈' : item.dias === 1 ? '¡Mañana!' : `en ${item.dias} días`;
                     return `${icon} **#${idx + 1}** <@${item.userId}> — **${item.dia} de ${MESES[item.mes - 1]}** (${diasTexto})`;
-                }).join('\n\n'))
-                .setFooter({ text: 'Registrá el tuyo con /cumple set' })
-                .setTimestamp();
+                }).join('\n\n'),
+                footer: 'Registrá el tuyo con /cumple set',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }

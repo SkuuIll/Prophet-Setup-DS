@@ -1,7 +1,8 @@
 // ═══ COMANDO: /reactionroles ═══
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const config = require('../../config');
 const { getSelfAssignableRoleError } = require('../../utils/selfAssignableRoles');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -24,7 +25,11 @@ module.exports = {
 
     async execute(interaction) {
         if (!interaction.inGuild?.() || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-            return interaction.reply({ content: 'Necesitás permisos de administrador para crear paneles de roles.', flags: 64 });
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: 'Necesitás permisos de administrador para crear paneles de roles.',
+                tone: 'error',
+            }));
         }
         const titulo = interaction.options.getString('titulo');
         const descripcion = interaction.options.getString('descripcion') || 'Hacé click en un botón para obtener o quitar el rol.';
@@ -53,18 +58,20 @@ module.exports = {
         }
 
         if (roles.length === 0) {
-            return interaction.reply({ content: '❌ Necesitás al menos un rol con su emoji.', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Roles inválidos',
+                description: 'Necesitás al menos un rol válido con su emoji.',
+                tone: 'warning',
+            }));
         }
 
-        const embed = new EmbedBuilder()
-            .setColor(config.COLORES.PRINCIPAL)
-            .setTitle(titulo)
-            .setDescription(
-                descripcion + '\n\n' +
-                roles.map(r => `${r.emoji} — ${r.rol}`).join('\n')
-            )
-            .setFooter({ text: 'Prophet Gaming | Roles' })
-            .setTimestamp();
+        const embed = makeEmbed({
+            title: titulo,
+            tone: 'primary',
+            description: descripcion + '\n\n' + roles.map(r => `${r.emoji} — ${r.rol}`).join('\n'),
+            footer: 'Roles',
+            timestamp: true,
+        });
 
         const row = new ActionRowBuilder();
         for (const r of roles) {
@@ -78,6 +85,13 @@ module.exports = {
         }
 
         await interaction.channel.send({ embeds: [embed], components: [row] });
-        await interaction.reply({ content: '✅ Panel de reaction roles creado.', ephemeral: true });
+        await interaction.reply({
+            ...notice({
+                title: 'Panel creado',
+                description: 'Panel de reaction roles publicado correctamente en este canal.',
+                tone: 'success',
+            }),
+            flags: MessageFlags.Ephemeral,
+        });
     }
 };

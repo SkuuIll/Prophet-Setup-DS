@@ -1,6 +1,6 @@
 // ═══ COMANDO: /rps mejorado ═══
-const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, EmbedBuilder } = require('discord.js');
-const config = require('../../config');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType } = require('discord.js');
+const { makeEmbed } = require('../../utils/discordUI');
 
 const ELECCIONES = {
     rock: { emoji: '🪨', label: 'Piedra', gana: 'scissors' },
@@ -24,14 +24,15 @@ module.exports = {
             new ButtonBuilder().setCustomId('scissors').setLabel('Tijera').setEmoji('✂️').setStyle(ButtonStyle.Danger),
         );
 
-        const embedEspera = new EmbedBuilder()
-            .setColor(config.COLORES.INFO || 0x42A5F5)
-            .setAuthor({ name: '✌️  Piedra, Papel o Tijera  ·  Prophet Fun', iconURL: interaction.user.displayAvatarURL() })
-            .setDescription(
+        const embedEspera = makeEmbed({
+            title: '✌️ Piedra, Papel o Tijera · Diversión',
+            iconURL: interaction.user.displayAvatarURL(),
+            tone: 'info',
+            description:
                 `> ${interaction.user} **vs** 🤖 Prophet Bot\n\n` +
-                `> Elegí tu movimiento. ¡Tenés **15 segundos**!`
-            )
-            .setFooter({ text: 'Prophet Fun  ·  ¡Suerte!' });
+                `> Elegí tu movimiento. ¡Tenés **15 segundos**!`,
+            footer: 'Diversión · ¡Suerte!',
+        });
 
         const response = await interaction.reply({ embeds: [embedEspera], components: [row], fetchReply: true });
 
@@ -47,22 +48,19 @@ module.exports = {
             const eEl = ELECCIONES[elegido];
             const eBot = ELECCIONES[botElegido];
 
-            let resultado, color, header, subPhrase;
+            let tone, header, subPhrase;
 
             if (elegido === botElegido) {
-                resultado = 'tie';
-                color = 0xFFB74D;
-                header = '🤝  ¡Empate!';
+                tone = 'warning';
+                header = '🤝 ¡Empate!';
                 subPhrase = TIE_PHRASES[Math.floor(Math.random() * TIE_PHRASES.length)];
             } else if (eEl.gana === botElegido) {
-                resultado = 'win';
-                color = config.COLORES.SUCCESS || 0x69F0AE;
-                header = '🏆  ¡Ganaste!';
+                tone = 'success';
+                header = '🏆 ¡Ganaste!';
                 subPhrase = WIN_PHRASES[Math.floor(Math.random() * WIN_PHRASES.length)];
             } else {
-                resultado = 'lose';
-                color = config.COLORES.ERROR || 0xEF5350;
-                header = '🤖  ¡El bot gana!';
+                tone = 'error';
+                header = '🤖 ¡El bot gana!';
                 subPhrase = LOSE_PHRASES[Math.floor(Math.random() * LOSE_PHRASES.length)];
             }
 
@@ -82,17 +80,18 @@ module.exports = {
                 )
             );
 
-            const resultEmbed = new EmbedBuilder()
-                .setColor(color)
-                .setAuthor({ name: `✌️  Piedra, Papel o Tijera  ·  Prophet Fun`, iconURL: interaction.user.displayAvatarURL() })
-                .setDescription(
+            const resultEmbed = makeEmbed({
+                title: '✌️ Piedra, Papel o Tijera · Diversión',
+                iconURL: interaction.user.displayAvatarURL(),
+                tone,
+                description:
                     `## ${header}\n\n` +
                     `> ${interaction.user} eligió **${eEl.emoji} ${eEl.label}**\n` +
                     `> 🤖 Bot eligió **${eBot.emoji} ${eBot.label}**\n\n` +
-                    `> *${subPhrase}*`
-                )
-                .setFooter({ text: `${interaction.user.username}  ·  Prophet Fun` })
-                .setTimestamp();
+                    `> *${subPhrase}*`,
+                footer: `${interaction.user.username} · Diversión`,
+                timestamp: true,
+            });
 
             await i.update({ embeds: [resultEmbed], components: [disabledRow] });
             collector.stop('played');
@@ -106,10 +105,12 @@ module.exports = {
                     )
                 );
                 interaction.editReply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(0x546E7A)
-                        .setDescription('> ⏰ Tiempo agotado. No elegiste a tiempo.')
-                    ],
+                    embeds: [makeEmbed({
+                        title: '✌️ Piedra, Papel o Tijera',
+                        description: '⏰ Tiempo agotado. No elegiste a tiempo.',
+                        tone: 'warning',
+                        footer: 'Diversión',
+                    })],
                     components: [timeoutRow]
                 }).catch(() => { });
             }

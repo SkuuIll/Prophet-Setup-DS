@@ -1,7 +1,7 @@
 // ═══ COMANDO: /warns — Historial con paginación y opción de borrar ═══
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, PermissionFlagsBits } = require('discord.js');
 const { stmts } = require('../../database');
-const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -24,10 +24,11 @@ module.exports = {
     async execute(interaction) {
         // Defender también en runtime: no confiar únicamente en el permiso del slash registrado.
         if (!interaction.inGuild?.() || !interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) {
-            return interaction.reply({
-                content: 'No tenés permisos para ejecutar esta acción de moderación.',
-                flags: 64,
-            });
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: 'No tenés permisos para ejecutar esta acción de moderación.',
+                tone: 'error',
+            }));
         }
 
         const target = interaction.options.getUser('usuario');
@@ -38,29 +39,29 @@ module.exports = {
             try {
                 const warnExists = stmts.getWarns(target.id).some(warn => warn.id === warnId);
                 if (!warnExists) {
-                    return interaction.reply({
-                        content: '> ❌ No se encontró ese warn para ese usuario. Verificá el ID.',
-                        flags: 64
-                    });
+                    return interaction.reply(notice({
+                        title: 'Advertencia no encontrada',
+                        description: 'No se encontró ese warn para ese usuario. Verificá el ID.',
+                        tone: 'warning',
+                    }));
                 }
 
                 stmts.deleteWarn(warnId);
                 const remaining = stmts.countWarns(target.id);
-                return interaction.reply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(config.COLORES.SUCCESS || 0x69F0AE)
-                        .setDescription(
-                            `> ✅ Warn **#${warnId}** eliminado de **${target.tag}**.\n` +
-                            `> Warns restantes: \`${remaining?.total || 0}\``
-                        )
-                        .setFooter({ text: 'Prophet · Moderación' })],
-                    flags: 64
-                });
+                return interaction.reply(notice({
+                    title: 'Warn eliminado',
+                    description:
+                        `Warn **#${warnId}** eliminado de **${target.tag}**.\n` +
+                        `Warns restantes: \`${remaining?.total || 0}\``,
+                    tone: 'success',
+                    footer: 'Moderación',
+                }));
             } catch {
-                return interaction.reply({
-                    content: '> ❌ No se pudo borrar ese warn. Verificá el ID.',
-                    flags: 64
-                });
+                return interaction.reply(notice({
+                    title: 'Error al borrar warn',
+                    description: 'No se pudo borrar ese warn. Verificá el ID.',
+                    tone: 'error',
+                }));
             }
         }
 
@@ -68,19 +69,21 @@ module.exports = {
             try {
                 stmts.clearWarns?.(target.id);
                 return interaction.reply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(config.COLORES.SUCCESS || 0x69F0AE)
-                        .setDescription(
-                            `> 🧹 Todos los warns de **${target.tag}** fueron eliminados.\n` +
-                            `> Moderador: ${interaction.user}`
-                        )
-                        .setFooter({ text: 'Prophet · Moderación' })]
+                    embeds: [makeEmbed({
+                        title: 'Historial limpiado',
+                        description:
+                            `🧹 Todos los warns de **${target.tag}** fueron eliminados.\n` +
+                            `Moderador: ${interaction.user}`,
+                        tone: 'success',
+                        footer: 'Moderación',
+                    })]
                 });
             } catch {
-                return interaction.reply({
-                    content: '> ❌ Error al limpiar warns.',
-                    flags: 64
-                });
+                return interaction.reply(notice({
+                    title: 'Error',
+                    description: 'No se pudieron limpiar los warns.',
+                    tone: 'error',
+                }));
             }
         }
 
@@ -88,13 +91,12 @@ module.exports = {
         const warns = stmts.getWarns(target.id);
 
         if (warns.length === 0) {
-            return interaction.reply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.SUCCESS || 0x69F0AE)
-                    .setDescription(`> ✅ **${target.tag}** no tiene advertencias. ¡Registro limpio! 🎉`)
-                    .setFooter({ text: 'Prophet · Moderación' })],
-                flags: 64
-            });
+            return interaction.reply(notice({
+                title: 'Sin advertencias',
+                description: `**${target.tag}** no tiene advertencias. ¡Registro limpio!`,
+                tone: 'success',
+                footer: 'Moderación',
+            }));
         }
 
         const warnsPerPage = 5;
@@ -116,13 +118,15 @@ module.exports = {
         let currentPage = 0;
 
         function buildEmbed() {
-            return new EmbedBuilder()
-                .setColor(config.COLORES.WARN || 0xFFB74D)
-                .setAuthor({ name: `⚠️  Advertencias de ${target.tag}`, iconURL: target.displayAvatarURL() })
-                .setThumbnail(target.displayAvatarURL({ size: 64 }))
-                .setDescription(pages[currentPage])
-                .setFooter({ text: `Pág ${currentPage + 1}/${pages.length}  ·  Total: ${warns.length} warns  ·  Prophet Moderación` })
-                .setTimestamp();
+            return makeEmbed({
+                title: `⚠️ Advertencias de ${target.tag}`,
+                iconURL: target.displayAvatarURL(),
+                thumbnail: target.displayAvatarURL({ size: 64 }),
+                tone: 'warning',
+                description: pages[currentPage],
+                footer: `Pág ${currentPage + 1}/${pages.length} · Total: ${warns.length} warns · Moderación`,
+                timestamp: true,
+            });
         }
 
         function buildButtons() {

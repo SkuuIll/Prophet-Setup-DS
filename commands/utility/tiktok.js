@@ -3,8 +3,9 @@
 // Descargar video de TikTok sin marca de agua
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const axios = require('axios');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -61,9 +62,13 @@ module.exports = {
 
         // Validar URL
         if (!this.isValidTikTokUrl(url)) {
-            return interaction.editReply({ 
-                content: '❌ URL de TikTok inválida. Usa una URL como: https://www.tiktok.com/@user/video/123456', 
-                ephemeral: true 
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'URL de TikTok inválida',
+                    description: 'Usá una URL válida como `https://www.tiktok.com/@user/video/123456`.',
+                    tone: 'warning',
+                    footer: 'TikTok',
+                })],
             });
         }
 
@@ -78,26 +83,23 @@ module.exports = {
 
             const data = response.data.data;
             const videoUrl = data.play;
-            const noWmUrl = data.wmplay ? data.play : data.wmplay; // Sin marca si disponible
 
-            const embed = new EmbedBuilder()
-                .setTitle('🎵 Video de TikTok')
-                .setDescription(`**${data.title || 'Sin título'}**`)
-                .addFields(
+            const embed = makeEmbed({
+                title: '🎵 Video de TikTok',
+                description: `**${data.title || 'Sin título'}**`,
+                color: 0x1A1A2E,
+                thumbnail: data.cover || undefined,
+                fields: [
                     { name: '👤 Autor', value: `@${data.author?.nickname || 'desconocido'}`, inline: true },
                     { name: '❤️ Likes', value: this.formatNumber(data.digg_count), inline: true },
                     { name: '💬 Comentarios', value: this.formatNumber(data.comment_count), inline: true },
                     { name: '🔄 Shares', value: this.formatNumber(data.share_count), inline: true },
                     { name: '▶️ Vistas', value: this.formatNumber(data.play_count), inline: true },
                     { name: '⏱️ Duración', value: `${data.duration || '?'}s`, inline: true }
-                )
-                .setColor(0x000000)
-                .setFooter({ text: 'Video sin marca de agua' })
-                .setTimestamp();
-
-            if (data.cover) {
-                embed.setThumbnail(data.cover);
-            }
+                ],
+                footer: 'TikTok · Video sin marca de agua',
+                timestamp: true,
+            });
 
             const row = new ActionRowBuilder()
                 .addComponents(
@@ -119,19 +121,24 @@ module.exports = {
 
         } catch (error) {
             console.error('Error descargando TikTok:', error.message);
-            
-            // Fallback con servicios alternativos
-            const embed = new EmbedBuilder()
-                .setTitle('🎵 TikTok')
-                .setDescription('No pude procesar el video directamente. Usa estos servicios:')
-                .addFields(
-                    { name: '📥 Servicios de descarga', value: 
-                        `• [SnapTik](https://snaptik.app/${url})\n` +
-                        `• [SSSTik](https://ssstik.io/${url})\n` +
-                        `• [TikMate](https://tikmate.online/${url})`, inline: false }
-                )
-                .setColor(0x000000)
-                .setTimestamp();
+
+            const embed = makeEmbed({
+                title: '🎵 TikTok',
+                description: 'No pude procesar el video directamente. Podés usar estos servicios alternativos:',
+                tone: 'warning',
+                fields: [
+                    {
+                        name: '📥 Servicios de descarga',
+                        value:
+                            `• [SnapTik](https://snaptik.app/${url})\n` +
+                            `• [SSSTik](https://ssstik.io/${url})\n` +
+                            `• [TikMate](https://tikmate.online/${url})`,
+                        inline: false
+                    }
+                ],
+                footer: 'TikTok',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }
@@ -141,7 +148,14 @@ module.exports = {
         const url = interaction.options.getString('url');
 
         if (!this.isValidTikTokUrl(url)) {
-            return interaction.editReply({ content: '❌ URL inválida.', ephemeral: true });
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'URL inválida',
+                    description: 'Ingresá una URL válida de TikTok.',
+                    tone: 'warning',
+                    footer: 'TikTok',
+                })],
+            });
         }
 
         try {
@@ -154,15 +168,17 @@ module.exports = {
 
             const data = response.data.data;
 
-            const embed = new EmbedBuilder()
-                .setTitle('🎵 Audio de TikTok')
-                .setDescription(`**${data.music_info?.title || 'Audio original'}**`)
-                .addFields(
+            const embed = makeEmbed({
+                title: '🎵 Audio de TikTok',
+                description: `**${data.music_info?.title || 'Audio original'}**`,
+                color: 0x1A1A2E,
+                fields: [
                     { name: '👤 Autor', value: data.music_info?.author || '@' + data.author?.nickname, inline: true },
                     { name: '⏱️ Duración', value: `${data.music_info?.duration || data.duration}s`, inline: true }
-                )
-                .setColor(0x000000)
-                .setTimestamp();
+                ],
+                footer: 'TikTok',
+                timestamp: true,
+            });
 
             const audioUrl = data.music || data.play;
 
@@ -178,9 +194,13 @@ module.exports = {
 
         } catch (error) {
             console.error('Error obteniendo audio:', error);
-            return interaction.editReply({ 
-                content: '❌ No pude obtener el audio. Intenta con /tiktok video para ver opciones alternativas.', 
-                ephemeral: true 
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'Audio no disponible',
+                    description: 'No pude obtener el audio. Probá con `/tiktok video` para ver opciones alternativas.',
+                    tone: 'error',
+                    footer: 'TikTok',
+                })],
             });
         }
     },
@@ -189,7 +209,14 @@ module.exports = {
         const url = interaction.options.getString('url');
 
         if (!this.isValidTikTokUrl(url)) {
-            return interaction.editReply({ content: '❌ URL inválida.', ephemeral: true });
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'URL inválida',
+                    description: 'Ingresá una URL válida de TikTok.',
+                    tone: 'warning',
+                    footer: 'TikTok',
+                })],
+            });
         }
 
         try {
@@ -202,10 +229,12 @@ module.exports = {
 
             const data = response.data.data;
 
-            const embed = new EmbedBuilder()
-                .setTitle('📋 Info del Video')
-                .setDescription(`**${data.title || 'Sin descripción'}**`)
-                .addFields(
+            const embed = makeEmbed({
+                title: '📋 Info del Video',
+                description: `**${data.title || 'Sin descripción'}**`,
+                color: 0x1A1A2E,
+                thumbnail: data.cover || undefined,
+                fields: [
                     { name: '👤 Autor', value: `@${data.author?.nickname || 'desconocido'}`, inline: true },
                     { name: '🆔 ID', value: data.id, inline: true },
                     { name: '📅 Creado', value: `<t:${data.create_time}:R>`, inline: true },
@@ -215,21 +244,22 @@ module.exports = {
                     { name: '▶️ Vistas', value: this.formatNumber(data.play_count), inline: true },
                     { name: '⏱️ Duración', value: `${data.duration}s`, inline: true },
                     { name: '🎵 Sonido', value: data.music_info?.title || 'Original', inline: false }
-                )
-                .setColor(0x000000)
-                .setTimestamp();
-
-            if (data.cover) {
-                embed.setThumbnail(data.cover);
-            }
+                ],
+                footer: 'TikTok',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed] });
 
         } catch (error) {
             console.error('Error obteniendo info:', error);
-            return interaction.editReply({ 
-                content: '❌ No pude obtener la información del video.', 
-                ephemeral: true 
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'No se pudo consultar',
+                    description: 'No pude obtener la información del video en este momento.',
+                    tone: 'error',
+                    footer: 'TikTok',
+                })],
             });
         }
     },
@@ -239,14 +269,16 @@ module.exports = {
 
         const profileUrl = `https://www.tiktok.com/@${username}`;
 
-        const embed = new EmbedBuilder()
-            .setTitle(`🎵 @${username}`)
-            .setURL(profileUrl)
-            .setDescription(`Perfil de TikTok`)
-            .setColor(0x000000)
-            .setThumbnail(`https://ui-avatars.com/api/?name=${username}&background=000000&color=fff&size=200`)
-            .addFields({ name: '🔗 Ver Perfil', value: `[Abrir en TikTok](${profileUrl})`, inline: true })
-            .setTimestamp();
+        const embed = makeEmbed({
+            title: `🎵 @${username}`,
+            url: profileUrl,
+            description: 'Perfil de TikTok',
+            color: 0x1A1A2E,
+            thumbnail: `https://ui-avatars.com/api/?name=${username}&background=000000&color=fff&size=200`,
+            fields: [{ name: '🔗 Ver Perfil', value: `[Abrir en TikTok](${profileUrl})`, inline: true }],
+            footer: 'TikTok',
+            timestamp: true,
+        });
 
         const row = new ActionRowBuilder()
             .addComponents(

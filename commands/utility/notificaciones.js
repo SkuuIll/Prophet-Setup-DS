@@ -3,8 +3,9 @@
 // Prophet Bot v2.9
 // ═══════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { NOTIFICATION_TYPES, getUserPreferences, setNotificationPreference, disableNotification, addKeywordWatch, removeKeywordWatch, getUserKeywords } = require('../../modules/smartNotifications');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -68,7 +69,11 @@ module.exports = {
             case 'actividad':
                 return await configActivity(interaction, userId);
             default:
-                return interaction.reply({ content: '❌ Subcomando no reconocido.', ephemeral: true });
+                return interaction.reply(notice({
+                    title: 'Subcomando inválido',
+                    description: 'Subcomando no reconocido.',
+                    tone: 'error',
+                }));
         }
     }
 };
@@ -77,12 +82,12 @@ async function showPreferences(interaction, userId) {
     const prefs = getUserPreferences(userId);
     const keywords = getUserKeywords(userId);
 
-    const embed = new EmbedBuilder()
-        .setTitle('🔔 Tus Notificaciones')
-        .setColor(0xBB86FC)
-        .setDescription('Configuración actual de tus notificaciones:')
-        .addFields(
-            { 
+    const embed = makeEmbed({
+        title: '🔔 Tus Notificaciones',
+        tone: 'primary',
+        description: 'Configuración actual de tus notificaciones:',
+        fields: [
+            {
                 name: '🔴 Streamers',
                 value: prefs.filter(p => p.type === NOTIFICATION_TYPES.STREAMER_LIVE).length > 0
                     ? prefs.filter(p => p.type === NOTIFICATION_TYPES.STREAMER_LIVE).map(p => `• ${p.target}`).join('\n')
@@ -106,11 +111,12 @@ async function showPreferences(interaction, userId) {
                 value: prefs.some(p => p.type === NOTIFICATION_TYPES.SERVER_ACTIVITY) ? '✅ Activo' : '❌ Inactivo',
                 inline: true
             }
-        )
-        .setFooter({ text: 'Usá los subcomandos para configurar' })
-        .setTimestamp();
+        ],
+        footer: 'Usá los subcomandos para configurar',
+        timestamp: true,
+    });
 
-    return interaction.reply({ embeds: [embed], ephemeral: true });
+    return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
 }
 
 async function configStreamer(interaction, userId) {
@@ -119,24 +125,25 @@ async function configStreamer(interaction, userId) {
 
     if (activar) {
         setNotificationPreference(userId, NOTIFICATION_TYPES.STREAMER_LIVE, nombre);
-        
-        const embed = new EmbedBuilder()
-            .setTitle('🔴 Streamer Añadido')
-            .setColor(0x69F0AE)
-            .setDescription(`Vas a recibir un DM cuando **${nombre}** esté en vivo en Twitch.`)
-            .addFields({ name: 'Streamer', value: nombre, inline: true })
-            .setThumbnail(`https://unavatar.io/twitch/${nombre}?fallback=https://cdn.7tv.app/emote/6043a6a7123e6ceba45865a4/4x.png`)
-            .setFooter({ text: 'Podés configurar hasta 10 streamers' });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
-    } else {
-        disableNotification(userId, NOTIFICATION_TYPES.STREAMER_LIVE, nombre);
-        
-        return interaction.reply({
-            content: `🔕 Notificaciones desactivadas para **${nombre}**.`,
-            ephemeral: true
+        const embed = makeEmbed({
+            title: '🔴 Streamer añadido',
+            tone: 'success',
+            description: `Vas a recibir un DM cuando **${nombre}** esté en vivo en Twitch.`,
+            fields: [{ name: 'Streamer', value: nombre, inline: true }],
+            thumbnail: `https://unavatar.io/twitch/${nombre}?fallback=https://cdn.7tv.app/emote/6043a6a7123e6ceba45865a4/4x.png`,
+            footer: 'Podés configurar hasta 10 streamers',
         });
+
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     }
+    disableNotification(userId, NOTIFICATION_TYPES.STREAMER_LIVE, nombre);
+
+    return interaction.reply(notice({
+        title: 'Notificación desactivada',
+        description: `🔕 Notificaciones desactivadas para **${nombre}**.`,
+        tone: 'info',
+    }));
 }
 
 async function configKeyword(interaction, userId) {
@@ -146,34 +153,36 @@ async function configKeyword(interaction, userId) {
     // Verificar límite
     const currentKeywords = getUserKeywords(userId);
     if (activar && currentKeywords.length >= 10) {
-        return interaction.reply({
-            content: '❌ Ya tienes 10 keywords configuradas. Eliminá alguna para agregar nuevas.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Límite alcanzado',
+            description: 'Ya tenés 10 keywords configuradas. Eliminá alguna para agregar nuevas.',
+            tone: 'warning',
+        }));
     }
 
     if (activar) {
         addKeywordWatch(userId, palabra);
-        
-        const embed = new EmbedBuilder()
-            .setTitle('📌 Keyword Añadida')
-            .setColor(0x69F0AE)
-            .setDescription(`Vas a recibir un DM cuando alguien mencione **"${palabra}"** en el servidor.`)
-            .addFields(
+
+        const embed = makeEmbed({
+            title: '📌 Keyword añadida',
+            tone: 'success',
+            description: `Vas a recibir un DM cuando alguien mencione **"${palabra}"** en el servidor.`,
+            fields: [
                 { name: 'Keyword', value: `"${palabra}"`, inline: true },
                 { name: 'Keywords activas', value: `${currentKeywords.length + 1}/10`, inline: true }
-            )
-            .setFooter({ text: 'Solo funciona en canales donde el bot puede leer mensajes' });
-
-        return interaction.reply({ embeds: [embed], ephemeral: true });
-    } else {
-        removeKeywordWatch(userId, palabra);
-        
-        return interaction.reply({
-            content: `🔕 Ya no vas a recibir alertas por **"${palabra}"**.`,
-            ephemeral: true
+            ],
+            footer: 'Solo funciona en canales donde el bot puede leer mensajes',
         });
+
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     }
+    removeKeywordWatch(userId, palabra);
+
+    return interaction.reply(notice({
+        title: 'Keyword desactivada',
+        description: `🔕 Ya no vas a recibir alertas por **"${palabra}"**.`,
+        tone: 'info',
+    }));
 }
 
 async function configProgress(interaction, userId) {
@@ -181,25 +190,26 @@ async function configProgress(interaction, userId) {
 
     if (activar) {
         setNotificationPreference(userId, NOTIFICATION_TYPES.PROGRESS_SUMMARY, 'daily');
-        
-        const embed = new EmbedBuilder()
-            .setTitle('📊 Resumen Diario Activado')
-            .setColor(0x69F0AE)
-            .setDescription('Cada día vas a recibir por DM un resumen con tu progreso:')
-            .addFields(
-                { name: 'Incluye', value: '• XP y nivel actual\n• Mensajes del día\n• Coins ganados\n• Racha de actividad' }
-            )
-            .setFooter({ text: 'El resumen se envía a las 00:00 Argentina' });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
-    } else {
-        disableNotification(userId, NOTIFICATION_TYPES.PROGRESS_SUMMARY);
-        
-        return interaction.reply({
-            content: '🔕 Resumen diario desactivado.',
-            ephemeral: true
+        const embed = makeEmbed({
+            title: '📊 Resumen Diario Activado',
+            tone: 'success',
+            description: 'Cada día vas a recibir por DM un resumen con tu progreso:',
+            fields: [
+                { name: 'Incluye', value: '• XP y nivel actual\n• Mensajes del día\n• Coins ganados\n• Racha de actividad' }
+            ],
+            footer: 'El resumen se envía a las 00:00 Argentina',
         });
+
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     }
+    disableNotification(userId, NOTIFICATION_TYPES.PROGRESS_SUMMARY);
+
+    return interaction.reply(notice({
+        title: 'Resumen desactivado',
+        description: '🔕 Resumen diario desactivado.',
+        tone: 'info',
+    }));
 }
 
 async function configActivity(interaction, userId) {
@@ -207,22 +217,24 @@ async function configActivity(interaction, userId) {
 
     if (activar) {
         setNotificationPreference(userId, NOTIFICATION_TYPES.SERVER_ACTIVITY, 'all');
-        
-        const embed = new EmbedBuilder()
-            .setTitle('🏠 Alertas de Actividad')
-            .setColor(0x69F0AE)
-            .setDescription('Vas a recibir notificaciones cuando:')
-            .addFields(
-                { name: 'Eventos', value: '• Nuevos sorteos\n• Eventos especiales\n• Anuncios importantes' }
-            );
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
-    } else {
-        disableNotification(userId, NOTIFICATION_TYPES.SERVER_ACTIVITY);
-        
-        return interaction.reply({
-            content: '🔕 Alertas de actividad desactivadas.',
-            ephemeral: true
+        const embed = makeEmbed({
+            title: '🏠 Alertas de Actividad',
+            tone: 'success',
+            description: 'Vas a recibir notificaciones cuando haya novedades importantes:',
+            fields: [
+                { name: 'Eventos', value: '• Nuevos sorteos\n• Eventos especiales\n• Anuncios importantes' }
+            ],
+            footer: 'Notificaciones',
         });
+
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     }
+    disableNotification(userId, NOTIFICATION_TYPES.SERVER_ACTIVITY);
+
+    return interaction.reply(notice({
+        title: 'Alertas desactivadas',
+        description: '🔕 Alertas de actividad desactivadas.',
+        tone: 'info',
+    }));
 }

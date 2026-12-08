@@ -1,8 +1,7 @@
 // ═══ COMANDO: /ai — Chat con ProphetBot usando Gemini ═══
 
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { preguntarAIA, limpiarContexto } = require('../../modules/aiChat');
-const config = require('../../config');
+const { SlashCommandBuilder } = require('discord.js');
+const { notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -19,6 +18,10 @@ module.exports = {
         ),
 
     async execute(interaction) {
-        return interaction.reply({ content: '🤖 **La Inteligencia Artificial está temporalmente desactivada por mantenimiento.**', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'IA en mantenimiento',
+            description: 'La Inteligencia Artificial está temporalmente desactivada por mantenimiento.',
+            tone: 'info',
+        }));
     }
 };

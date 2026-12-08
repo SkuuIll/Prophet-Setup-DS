@@ -121,7 +121,7 @@ Vol: ▰▰▰▰▰▰▰▱▱▱ 70%
 
 Un ecosistema financiero completo con animaciones y feedback visual:
 
-| Comando | Mejoras v2.8 |
+| Comando | Mejoras |
 |---|---|
 | `/balance` | Etiqueta de riqueza dinámica (🌱→👑), barra efectivo/banco |
 | `/daily` | Barra de cooldown con porcentaje + frases motivacionales |
@@ -131,24 +131,6 @@ Un ecosistema financiero completo con animaciones y feedback visual:
 | `/deposit` / `/withdraw` | Acepta `todo`, barra de distribución post-transacción |
 | `/shop` | Indicadores ✅/🔒 por fondos, déficit exacto, live update |
 | `/inventory` | Items ordenados por rareza, descripción por ítem |
-| `/ecotop` | Barra de riqueza relativa al #1, tier label, tu posición |
-
----
-
-### 🎮 Prophet Games Hub & Discord Activities *(v3.0)*
-
-Portal de juegos web multijugador en tiempo real integrado a la economía de monedas de Discord:
-
-* **Acceso desde Discord:** `/jugar` con selector de juego y enlaces de sesión seguros.
-* **Servidor Dedicado:** `ProphetGames` corriendo en puerto `3850` vía WebSockets.
-
-| Juego | Modo | Características Destacadas |
-|---|---|---|
-| 🕹️ **Tycoon de Servidores** | Idle / Clicker | Racks de servidores con LEDs, administradores automatizados y ganancias offline de hasta 12 horas. |
-| 🎰 **Casino Web Prophet** | Apuestas Virtuales | **Crash** (curva exponencial Provably Fair), **Ruleta Europea** (37 números) y **Cajas CS2** con carrete animado. |
-| 🎨 **Trivia Party Game** | Multijugador en Vivo | Salas privadas estilo Kahoot (código PIN), 4 colores, temporizador 15s y podio con premios en monedas. |
-| 🃏 **Truco & Blackjack** | Cartas Multijugador | **Truco Argentino** tradicional (40 cartas, Envido, Truco) y **Blackjack 21** multijugador contra el Dealer. |
-| 👾 **Prophet Survivor 2D** | Roguelite Canvas | Bucle a 60 FPS, auto-aim, gemas de XP, cartas de nivelación, hordas de drones/jefes y tabla de récords. |
 
 ---
 
@@ -329,13 +311,13 @@ Total: 97 comandos
 | Tecnología | Versión | Uso |
 |---|---|---|
 | **Node.js** | v22.x | Runtime |
-| **discord.js** | v14.25 | API de Discord |
-| **better-sqlite3** | v12.8 | Base de datos SQLite |
+| **discord.js** | v14.27 | API de Discord |
+| **better-sqlite3** | v13.2 | Base de datos SQLite |
 | **shoukaku** | v4.3 | Cliente Lavalink para música |
 | **discord-player** | v7.2 | Reproductor de música alternativo |
 | **canvas** | v3.2 | Tarjetas de nivel y bienvenida |
 | **PM2** | v6.x | Process manager (producción) |
-| **dotenv** | v17.3 | Variables de entorno |
+| **dotenv** | v18.0 | Variables de entorno |
 | **node-schedule** | v2.1 | Tareas programadas |
 
 ---

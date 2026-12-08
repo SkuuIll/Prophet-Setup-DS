@@ -1,7 +1,8 @@
 // ═══ COMANDO: /shop ═══
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, ComponentType } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, ComponentType } = require('discord.js');
 const { stmts } = require('../../database');
 const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 // Configuración de la tienda de roles
 const ROLE_SHOP = [
@@ -33,23 +34,28 @@ module.exports = {
         const currency = config.ECONOMIA.CURRENCY;
 
         // Armar listado de items con estado de asequibilidad
-        const shopList = ROLE_SHOP.map(item => {
-            const canAfford = eco.balance >= item.price;
-            const affordIcon = canAfford ? '✅' : '🔒';
-            return `> ${item.emoji} **${item.name}** — \`${currency} ${item.price.toLocaleString()}\` ${affordIcon}\n> *${item.desc}* · **${item.rareza}**`;
-        }).join('\n\n');
-
-        const embed = new EmbedBuilder()
-            .setColor(config.COLORES.EXITO || 0x69F0AE)
-            .setAuthor({ name: '🛒  Tienda Prophet Gaming', iconURL: interaction.guild.iconURL() })
-            .setDescription(
-                `> 💵 Tu saldo: **${currency} ${eco.balance.toLocaleString()}**\n\n` +
+        const renderDescription = (bal, boughtId = null) => {
+            const shopList = ROLE_SHOP.map(item => {
+                const canAfford = bal >= item.price;
+                const icon = item.id === boughtId ? '✨' : canAfford ? '✅' : '🔒';
+                return `> ${item.emoji} **${item.name}** — \`${currency} ${item.price.toLocaleString('es-AR')}\` ${icon}\n> *${item.desc}* · **${item.rareza}**`;
+            }).join('\n\n');
+            return (
+                `> 💵 Tu saldo: **${currency} ${bal.toLocaleString('es-AR')}**\n\n` +
                 `**Artículos disponibles:**\n\n` +
                 shopList +
-                `\n\n> ✅ = Podés comprar  ·  🔒 = Fondos insuficientes`
-            )
-            .setFooter({ text: 'Seleccioná un artículo del menú para comprarlo  ·  Prophet Economy' })
-            .setTimestamp();
+                `\n\n> ✅ = Podés comprar  ·  🔒 = Fondos insuficientes${boughtId ? '  ·  ✨ = Recién comprado' : ''}`
+            );
+        };
+
+        const embed = makeEmbed({
+            title: '🛒 Tienda Prophet Gaming',
+            iconURL: interaction.guild.iconURL(),
+            tone: 'success',
+            description: renderDescription(eco.balance),
+            footer: 'Seleccioná un artículo del menú para comprarlo · Economía',
+            timestamp: true,
+        });
 
         const options = ROLE_SHOP.map(item => ({
             label: `${item.name} — ${currency} ${item.price.toLocaleString()}`,
@@ -81,31 +87,36 @@ module.exports = {
 
             if (currEco.balance < item.price) {
                 const falta = item.price - currEco.balance;
-                return i.reply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(config.COLORES.ERROR || 0xEF5350)
-                        .setDescription(
-                            `> ❌ **Fondos insuficientes** para **${item.name}**.\n\n` +
-                            `> Costo: \`${currency} ${item.price.toLocaleString()}\`\n` +
-                            `> Tu saldo: \`${currency} ${currEco.balance.toLocaleString()}\`\n` +
-                            `> Te faltan: \`${currency} ${falta.toLocaleString()}\``
-                        )
-                        .setFooter({ text: 'Usá /work o /daily para ganar más' })
-                    ],
-                    ephemeral: true
-                });
+                return i.reply(notice({
+                    title: 'Fondos insuficientes',
+                    description:
+                        `No te alcanza para **${item.name}**.\n\n` +
+                        `> Costo: \`${currency} ${item.price.toLocaleString('es-AR')}\`\n` +
+                        `> Tu saldo: \`${currency} ${currEco.balance.toLocaleString('es-AR')}\`\n` +
+                        `> Te faltan: \`${currency} ${falta.toLocaleString('es-AR')}\``,
+                    tone: 'error',
+                    footer: 'Usá /work o /daily para ganar más',
+                }));
             }
 
             const role = i.guild.roles.cache.find(r => r.name.toLowerCase().includes(item.name.toLowerCase().split(' ')[1] || item.name.toLowerCase()));
 
             if (!role && item.id !== 'rol_vip') {
-                return i.reply({
-                    content: `❌ El Staff todavía no creó el rol **"${item.name}"** en el servidor.`,
-                    ephemeral: true
-                });
+                return i.reply(notice({
+                    title: 'Artículo no disponible',
+                    description: `El Staff todavía no creó el rol **"${item.name}"** en el servidor.`,
+                    tone: 'warning',
+                }));
             }
 
-            stmts.removeMoney(userId, item.price, 'balance');
+            const charge = stmts.atomicModifyBalance(userId, -item.price, 'shop', 'buy', item.id);
+            if (!charge.success) {
+                return i.reply(notice({
+                    title: 'No se pudo procesar el cobro',
+                    description: 'Saldo insuficiente al momento de confirmar la compra.',
+                    tone: 'error',
+                }));
+            }
 
             try {
                 if (role) await i.member.roles.add(role);
@@ -114,42 +125,38 @@ module.exports = {
                     if (vipRole) await i.member.roles.add(vipRole);
                 }
 
-                const newBal = currEco.balance - item.price;
+                const newBal = charge.balance;
 
-                await i.reply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(RAREZA_COLOR[item.rareza] || 0x69F0AE)
-                        .setAuthor({ name: '🛒  ¡Compra Exitosa!', iconURL: interaction.user.displayAvatarURL() })
-                        .setDescription(
-                            `> ${item.emoji} **${item.name}** ha sido añadido a tu cuenta.\n\n` +
-                            `> 💸 Gastaste: **${currency} ${item.price.toLocaleString()}**\n` +
-                            `> 💵 Saldo restante: **${currency} ${newBal.toLocaleString()}**`
-                        )
-                        .setFooter({ text: `Rareza: ${item.rareza}  ·  Prophet Economy` })
-                        .setTimestamp()
-                    ],
-                    ephemeral: true
-                });
+                await i.reply(notice({
+                    title: '🛒 ¡Compra exitosa!',
+                    description:
+                        `> ${item.emoji} **${item.name}** ha sido añadido a tu cuenta.\n\n` +
+                        `> 💸 Gastaste: **${currency} ${item.price.toLocaleString('es-AR')}**\n` +
+                        `> 💵 Saldo restante: **${currency} ${newBal.toLocaleString('es-AR')}**`,
+                    tone: 'success',
+                    iconURL: interaction.user.displayAvatarURL(),
+                    footer: `Rareza: ${item.rareza} · Economía`,
+                }));
 
                 // Actualizar embed con nuevo saldo
-                embed.setDescription(
-                    `> 💵 Tu saldo: **${currency} ${newBal.toLocaleString()}**\n\n` +
-                    `**Artículos disponibles:**\n\n` +
-                    ROLE_SHOP.map(it => {
-                        const canAfford = newBal >= it.price;
-                        const icon = it.id === selectedId ? '✨' : canAfford ? '✅' : '🔒';
-                        return `> ${it.emoji} **${it.name}** — \`${currency} ${it.price.toLocaleString()}\` ${icon}\n> *${it.desc}* · **${it.rareza}**`;
-                    }).join('\n\n') +
-                    `\n\n> ✅ = Podés comprar  ·  🔒 = Fondos insuficientes  ·  ✨ = Recién comprado`
-                );
-                await interaction.editReply({ embeds: [embed] });
-
-            } catch (e) {
-                stmts.addMoney(userId, item.price, 'balance');
-                await i.reply({
-                    content: `❌ **Error:** No tengo permisos para darte el rol. Se devolvió tu dinero.`,
-                    ephemeral: true
+                const updatedEmbed = makeEmbed({
+                    title: '🛒 Tienda Prophet Gaming',
+                    iconURL: interaction.guild.iconURL(),
+                    color: RAREZA_COLOR[item.rareza],
+                    tone: 'success',
+                    description: renderDescription(newBal, selectedId),
+                    footer: 'Seleccioná un artículo del menú para comprarlo · Economía',
+                    timestamp: true,
                 });
+                await interaction.editReply({ embeds: [updatedEmbed] });
+
+            } catch {
+                stmts.atomicModifyBalance(userId, item.price, 'shop', 'refund', item.id);
+                await i.reply(notice({
+                    title: 'Error asignando el rol',
+                    description: 'No tengo permisos para darte el rol. Se devolvió tu dinero automáticamente.',
+                    tone: 'error',
+                }));
             }
         });
 

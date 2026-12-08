@@ -3,9 +3,10 @@
 //  Gestiona las misiones diarias y semanales
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { stmts } = require('../../database');
 const { assignDailyQuestsForUser, trackQuestCompleted } = require('../../modules/profileSystem');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -53,15 +54,10 @@ async function handleViewQuests(interaction) {
     const activeQuests = stmts.getUserActiveQuests(userId);
     const completedQuests = stmts.getUserCompletedQuests(userId, 5);
 
-    const embed = new EmbedBuilder()
-        .setColor(0xBB86FC)
-        .setAuthor({
-            name: `Misiones de ${interaction.user.username}`,
-            iconURL: interaction.user.displayAvatarURL({ dynamic: true })
-        });
+    const fields = [];
+    let description = `Consultá tu progreso diario y semanal, ${interaction.user.username}.`;
 
     if (activeQuests.length > 0) {
-        // Separar por tipo
         const dailyQuests = activeQuests.filter(q => q.type === 'daily');
         const weeklyQuests = activeQuests.filter(q => q.type === 'weekly');
 
@@ -74,7 +70,7 @@ async function handleViewQuests(interaction) {
                 return `${status} **${q.name}**\n└ ${progressBar} ${progress}%\n└ ${q.description}\n└ 🎁 ${q.reward_xp} XP · ${q.reward_coins} monedas\n└ ⏰ ${expires}`;
             }).join('\n\n');
 
-            embed.addFields({
+            fields.push({
                 name: `📅 Diarias (${dailyQuests.length})`,
                 value: dailyText,
                 inline: false
@@ -90,25 +86,34 @@ async function handleViewQuests(interaction) {
                 return `${status} **${q.name}**\n└ ${progressBar} ${progress}%\n└ ${q.description}\n└ 🎁 ${q.reward_xp} XP · ${q.reward_coins} monedas\n└ ⏰ ${expires}`;
             }).join('\n\n');
 
-            embed.addFields({
+            fields.push({
                 name: `📆 Semanales (${weeklyQuests.length})`,
                 value: weeklyText,
                 inline: false
             });
         }
     } else {
-        embed.setDescription('No tienes misiones activas. Usa `/misiones diarias` para obtener nuevas misiones.');
+        description = 'No tenés misiones activas. Usá `/misiones diarias` para obtener nuevas misiones.';
     }
 
     // Mostrar misiones completadas recientes
     const unclaimed = completedQuests.filter(q => !q.claimed);
     if (unclaimed.length > 0) {
-        embed.addFields({
+        fields.push({
             name: `🎁 Por Reclamar (${unclaimed.length})`,
             value: unclaimed.map(q => `• **${q.name}** (ID: ${q.id})`).join('\n'),
             inline: false
         });
     }
+
+    const embed = makeEmbed({
+        title: `Misiones de ${interaction.user.username}`,
+        iconURL: interaction.user.displayAvatarURL({ size: 128 }),
+        description,
+        tone: 'primary',
+        fields,
+        footer: 'Perfil · Misiones',
+    });
 
     const components = [];
     if (unclaimed.length > 0) {
@@ -132,19 +137,25 @@ async function handleGetDailyQuests(interaction) {
     const assigned = assignDailyQuestsForUser(userId);
 
     if (assigned.length === 0) {
-        return interaction.editReply('Ya tienes misiones diarias asignadas para hoy. Usa `/misiones ver` para verlas.');
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'Misiones diarias ya asignadas',
+                description: 'Ya tenés misiones diarias asignadas para hoy. Usá `/misiones ver` para consultarlas.',
+                tone: 'info',
+                footer: 'Perfil · Misiones',
+            })],
+        });
     }
 
-    const embed = new EmbedBuilder()
-        .setColor(0x4CAF50)
-        .setTitle('🎯 ¡Nuevas Misiones Diarias!')
-        .setDescription(
-            assigned.map(q => {
-                const expires = Math.floor((Date.now() + 24 * 60 * 60 * 1000) / 1000);
-                return `• **${q.name}**\n  └ ${q.description}\n  └ 🎁 ${q.reward_xp} XP · ${q.reward_coins} monedas\n  └ ⏰ Expira <t:${expires}:R>`;
-            }).join('\n\n')
-        )
-        .setFooter({ text: 'Completa las misiones antes de que expiren!' });
+    const embed = makeEmbed({
+        title: '🎯 ¡Nuevas Misiones Diarias!',
+        tone: 'success',
+        description: assigned.map(q => {
+            const expires = Math.floor((Date.now() + 24 * 60 * 60 * 1000) / 1000);
+            return `• **${q.name}**\n  └ ${q.description}\n  └ 🎁 ${q.reward_xp} XP · ${q.reward_coins} monedas\n  └ ⏰ Expira <t:${expires}:R>`;
+        }).join('\n\n'),
+        footer: 'Completá las misiones antes de que expiren',
+    });
 
     await interaction.editReply({ embeds: [embed] });
 }
@@ -156,25 +167,26 @@ async function handleClaimQuest(interaction) {
     const result = stmts.claimQuestReward(userId, questId);
 
     if (!result.claimed) {
-        return interaction.reply({
-            content: `❌ ${result.error || 'No se pudo reclamar la misión.'}`,
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'No se pudo reclamar',
+            description: result.error || 'No se pudo reclamar la misión.',
+            tone: 'error',
+        }));
     }
 
     // Track quest completion para achievements
     trackQuestCompleted(userId);
 
     const rewards = result.rewards;
-    let rewardText = [];
+    const rewardText = [];
     if (rewards.xp > 0) rewardText.push(`${rewards.xp} XP`);
     if (rewards.coins > 0) rewardText.push(`${rewards.coins} monedas`);
     if (rewards.badge) rewardText.push(`Badge: ${rewards.badge}`);
 
-    const embed = new EmbedBuilder()
-        .setColor(0x4CAF50)
-        .setTitle('🎁 ¡Recompensa Reclamada!')
-        .setDescription(`Has recibido: **${rewardText.join(' · ')}**`);
-
-    await interaction.reply({ embeds: [embed], ephemeral: true });
+    await interaction.reply(notice({
+        title: '🎁 ¡Recompensa Reclamada!',
+        description: `Recibiste: **${rewardText.join(' · ')}**`,
+        tone: 'success',
+        footer: 'Perfil · Misiones',
+    }));
 }

@@ -5,9 +5,9 @@
 const {
     SlashCommandBuilder,
     PermissionFlagsBits,
-    EmbedBuilder
+    MessageFlags
 } = require('discord.js');
-const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 const {
     isTrollEnabled,
     setTrollEnabled,
@@ -91,17 +91,19 @@ module.exports = {
             const member = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
 
             if (!member) {
-                return interaction.reply({
-                    content: '❌ No se pudo encontrar al miembro en el servidor.',
-                    flags: 64
-                });
+                return interaction.reply(notice({
+                    title: 'Miembro no encontrado',
+                    description: 'No se pudo encontrar al miembro en el servidor.',
+                    tone: 'error',
+                }));
             }
 
             if (!canManageMember(member)) {
-                return interaction.reply({
-                    content: `❌ No tengo permisos suficientes para cambiar el apodo de **${member.user.tag}** (es el dueño del servidor o tiene un rol igual/superior al mío).`,
-                    flags: 64
-                });
+                return interaction.reply(notice({
+                    title: 'Jerarquía insuficiente',
+                    description: `No tengo permisos suficientes para cambiar el apodo de **${member.user.tag}** (es el dueño del servidor o tiene un rol igual/superior al mío).`,
+                    tone: 'error',
+                }));
             }
 
             await interaction.deferReply();
@@ -111,24 +113,28 @@ module.exports = {
                 const userData = stmts.getUser(member.id);
                 const userLevel = userData?.level || 0;
 
-                const embed = new EmbedBuilder()
-                    .setColor(config.COLORES?.WARN || 0xFFB74D)
-                    .setTitle('🎭  ¡Apodo Trol Argentino Aplicado!')
-                    .setDescription(
+                const embed = makeEmbed({
+                    title: '🎭 ¡Apodo Trol Argentino Aplicado!',
+                    tone: 'warning',
+                    description:
                         `> **Víctima:** ${member} (\`${member.user.tag}\`)\n` +
                         `> **Nivel:** **${userLevel}**\n` +
                         `> **Nombre Anterior:** \`${result.originalNickname}\`\n` +
-                        `> **Nuevo Apodo Trol:** \`${result.nickname}\` 🔥`
-                    )
-                    .setFooter({ text: 'Prophet Gaming  ·  Modo Tóxico Argentino' })
-                    .setTimestamp();
+                        `> **Nuevo Apodo Trol:** \`${result.nickname}\` 🔥`,
+                    footer: 'Modo Tóxico Argentino',
+                    timestamp: true,
+                });
 
                 return interaction.editReply({ embeds: [embed] });
-            } else {
-                return interaction.editReply({
-                    content: `❌ Error aplicando apodo: ${result.reason || 'Error desconocido'}`
-                });
             }
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'Error aplicando apodo',
+                    description: result.reason || 'Error desconocido.',
+                    tone: 'error',
+                    footer: 'Trollnick',
+                })]
+            });
         }
 
         if (subcommand === 'restore') {
@@ -136,44 +142,51 @@ module.exports = {
             const member = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
 
             if (!member) {
-                return interaction.reply({
-                    content: '❌ No se pudo encontrar al miembro en el servidor.',
-                    flags: 64
-                });
+                return interaction.reply(notice({
+                    title: 'Miembro no encontrado',
+                    description: 'No se pudo encontrar al miembro en el servidor.',
+                    tone: 'error',
+                }));
             }
 
-            await interaction.deferReply({ flags: 64 });
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
             const result = await restoreNickname(member);
 
             if (result.success) {
-                const embed = new EmbedBuilder()
-                    .setColor(config.COLORES?.EXITO || 0x69F0AE)
-                    .setTitle('↩️  Apodo Restaurado')
-                    .setDescription(`> Se restauró el apodo de ${member} a: **\`${result.restoredNickname}\`**`)
-                    .setTimestamp();
+                const embed = makeEmbed({
+                    title: '↩️ Apodo Restaurado',
+                    tone: 'success',
+                    description: `> Se restauró el apodo de ${member} a: **\`${result.restoredNickname}\`**`,
+                    footer: 'Trollnick',
+                    timestamp: true,
+                });
 
                 return interaction.editReply({ embeds: [embed] });
-            } else {
-                return interaction.editReply({
-                    content: `❌ Error restaurando apodo: ${result.reason || 'Error desconocido'}`
-                });
             }
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'No se pudo restaurar',
+                    description: result.reason || 'Error desconocido.',
+                    tone: 'warning',
+                    footer: 'Trollnick',
+                })]
+            });
         }
 
         if (subcommand === 'restore-all') {
             await interaction.deferReply();
             const result = await restoreAllTrollNicknames(interaction.guild);
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES?.EXITO || 0x69F0AE)
-                .setTitle('↩️  Restauración Masiva de Apodos')
-                .setDescription(
+            const embed = makeEmbed({
+                title: '↩️ Restauración Masiva de Apodos',
+                tone: 'success',
+                description:
                     `> 📊 **Registros de apodos trol encontrados:** \`${result.total}\`\n` +
                     `> ✅ **Apodos restaurados con éxito:** \`${result.restored}\`\n` +
-                    (result.errors.length > 0 ? `> ⚠️ **Omitidos/Errores:** \`${result.errors.length}\` (rol superior o permisos)` : '')
-                )
-                .setFooter({ text: 'Prophet Gaming' })
-                .setTimestamp();
+                    (result.errors.length > 0 ? `> ⚠️ **Omitidos/Errores:** \`${result.errors.length}\` (rol superior o permisos)` : ''),
+                footer: 'Trollnick',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }
@@ -194,16 +207,16 @@ module.exports = {
                 }
             }
 
-            const embed = new EmbedBuilder()
-                .setColor(newState ? (config.COLORES?.EXITO || 0x69F0AE) : (config.COLORES?.ERROR || 0xEF5350))
-                .setTitle(`🎭  Sistema de Apodos Trol: ${newState ? 'ACTIVADO ✅' : 'DESACTIVADO ❌'}`)
-                .setDescription(
+            const embed = makeEmbed({
+                title: `🎭 Sistema de Apodos Trol: ${newState ? 'ACTIVADO ✅' : 'DESACTIVADO ❌'}`,
+                tone: newState ? 'success' : 'error',
+                description:
                     `> El cambio automático de apodos al conectarse a voz para usuarios de **Nivel ${getMinLevel()}+** ` +
                     `está ahora **${newState ? 'HABILITADO' : 'DESHABILITADO'}**.\n` +
-                    `> Estado persistido: \`${newState ? 'true' : 'false'}\`${extraInfo}`
-                )
-                .setFooter({ text: 'Prophet Gaming' })
-                .setTimestamp();
+                    `> Estado persistido: \`${newState ? 'true' : 'false'}\`${extraInfo}`,
+                footer: 'Trollnick',
+                timestamp: true,
+            });
 
             if (!newState) {
                 return interaction.editReply({ embeds: [embed] });
@@ -215,12 +228,13 @@ module.exports = {
             const nuevoMin = interaction.options.getInteger('minimo');
             const actual = setMinLevel(nuevoMin);
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES?.PRINCIPAL || 0xBB86FC)
-                .setTitle('📈  Nivel Mínimo Actualizado')
-                .setDescription(`> Ahora se requiere **Nivel ${actual} o superior** para recibir apodos trols automáticos al conectarse a voz.`)
-                .setFooter({ text: 'Prophet Gaming' })
-                .setTimestamp();
+            const embed = makeEmbed({
+                title: '📈 Nivel Mínimo Actualizado',
+                tone: 'primary',
+                description: `> Ahora se requiere **Nivel ${actual} o superior** para recibir apodos trols automáticos al conectarse a voz.`,
+                footer: 'Trollnick',
+                timestamp: true,
+            });
 
             return interaction.reply({ embeds: [embed] });
         }
@@ -229,29 +243,30 @@ module.exports = {
             const pool = getTrollNicknamesList();
             const sample = pool.slice(0, 30);
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES?.WARN || 0xFFB74D)
-                .setTitle('📜  Pool de Apodos Tóxicos Argentinos')
-                .setDescription(
+            const embed = makeEmbed({
+                title: '📜 Pool de Apodos Tóxicos Argentinos',
+                tone: 'warning',
+                description:
                     `> **Total de apodos en la base:** ${pool.length}\n` +
                     `> **Nivel mínimo actual:** ${getMinLevel()}\n` +
                     `> **Estado:** ${isTrollEnabled() ? '✅ Activo' : '❌ Inactivo'}\n\n` +
                     '**Ejemplos de apodos:**\n' +
                     sample.map(n => `• \`${n}\``).join('\n') +
-                    (pool.length > 30 ? `\n*...y ${pool.length - 30} más + plantillas dinámicas*` : '')
-                )
-                .setFooter({ text: 'Prophet Gaming  ·  Cultura Gamer Argentina' })
-                .setTimestamp();
+                    (pool.length > 30 ? `\n*...y ${pool.length - 30} más + plantillas dinámicas*` : ''),
+                footer: 'Cultura Gamer Argentina',
+                timestamp: true,
+            });
 
-            return interaction.reply({ embeds: [embed], flags: 64 });
+            return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
         }
 
         if (subcommand === 'all') {
             if (!isTrollEnabled()) {
-                return interaction.reply({
-                    content: '❌ El sistema de apodos trol está **desactivado**. Para usar esta función, primero debes activarlo con `/trollnick toggle activado:True`.',
-                    flags: 64
-                });
+                return interaction.reply(notice({
+                    title: 'Sistema desactivado',
+                    description: 'El sistema de apodos trol está **desactivado**. Primero activalo con `/trollnick toggle activado:True`.',
+                    tone: 'warning',
+                }));
             }
 
             const forzar = interaction.options.getBoolean('forzar') || false;
@@ -259,19 +274,19 @@ module.exports = {
 
             const result = await applyAllTrollNicknames(interaction.guild, forzar);
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES?.WARN || 0xFFB74D)
-                .setTitle('🎭  Aplicación Masiva de Apodos')
-                .setDescription(
+            const embed = makeEmbed({
+                title: '🎭 Aplicación Masiva de Apodos',
+                tone: 'warning',
+                description:
                     `> 📊 **Total miembros escaneados:** \`${result.total}\`\n` +
                     `> ✅ **Apodos cambiados con éxito:** \`${result.applied}\`\n` +
                     `> ⏭️ **Omitidos (por rol superior/dueño/nivel):** \`${result.skipped}\`\n\n` +
                     (result.applied > 0
                         ? '> 🔥 ¡Todos los miembros elegibles ahora tienen apodos trols tóxicos argentinos!'
-                        : '> ⚠️ Ningún miembro pudo ser modificado. Asegurate de que el rol del bot esté arriba en la jerarquía de roles.')
-                )
-                .setFooter({ text: 'Prophet Gaming  ·  Modo Tóxico Server-Wide' })
-                .setTimestamp();
+                        : '> ⚠️ Ningún miembro pudo ser modificado. Asegurate de que el rol del bot esté arriba en la jerarquía de roles.'),
+                footer: 'Modo Tóxico Server-Wide',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }

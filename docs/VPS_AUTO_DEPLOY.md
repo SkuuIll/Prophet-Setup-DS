@@ -1,8 +1,6 @@
 # Prophet Bot — despliegue automático en VPS (octubre de 2026)
 
-Este proyecto usa un repositorio Git en `/root/ProphetBot`, PM2 con cuatro procesos
-y SQLite en `data/prophet.sqlite`. Se conserva la ubicación de todos los módulos
-existentes para no romper las importaciones ni comandos de Discord.
+Este proyecto usa un repositorio Git en `/root/ProphetBot`, PM2 con tres procesos (`ProphetBot`, `ProphetLavalink`, `ProphetMusic`) y SQLite en `data/prophet.sqlite`. Se conserva la ubicación de todos los módulos existentes para no romper las importaciones ni comandos de Discord.
 
 ## Protección de datos
 
@@ -49,11 +47,9 @@ instalar para una cuenta distinta de la propietaria del checkout y PM2.
 3. Crea un respaldo verificado de la base de datos.
 4. Actualiza con fast-forward, ejecuta `npm ci`, pruebas de sintaxis y test,
    y audita vulnerabilidades críticas.
-5. Recarga **en orden** `ProphetLavalink`, `ProphetGames`,
-   `ProphetMusic` y `ProphetBot`.
-6. Comprueba todos los estados PM2, que Discord esté listo en
-   `/api/health` y que el servidor de juegos responda en
-   `/api/games/health` dos veces consecutivas.
+5. Recarga **en orden** `ProphetLavalink`, `ProphetMusic` y `ProphetBot`.
+6. Comprueba todos los estados PM2 y que Discord esté listo en
+   `/api/health` dos veces consecutivas.
 7. Si falla después del avance, vuelve al commit previo y recarga los procesos.
    Anota ese commit fallido en `data/deploy/failed-revision` para no repetir
    cada 2 minutos un fallo de arranque. Un commit posterior habilita otro intento.
@@ -68,11 +64,9 @@ cd /root/ProphetBot
 git log -1 --oneline
 pm2 list
 curl --fail http://127.0.0.1:3789/api/health
-curl --fail http://127.0.0.1:3850/api/games/health
 tail -n 80 logs/auto-update.log
 pm2 logs ProphetBot --lines 50 --nostream
 pm2 logs ProphetMusic --lines 50 --nostream
-pm2 logs ProphetGames --lines 50 --nostream
 pm2 logs ProphetLavalink --lines 50 --nostream
 ```
 
@@ -87,37 +81,18 @@ Mantener el `.env` actual, y agregar manualmente si faltan:
 
 ```dotenv
 DISCORD_MUSIC_TOKEN=REEMPLAZAR_TOKEN_DEL_SEGUNDO_BOT
-GAMES_INTERNAL_SECRET=REEMPLAZAR_POR_SECRETO_ALEATORIO_DE_64_HEX
-GAMES_BASE_URL=https://TU_DOMINIO_PUBLICO/games
 ```
-
-Generar el secreto localmente con `openssl rand -hex 32`. Nunca pegar su valor
-en tickets, chats ni archivos versionados. `GAMES_INTERNAL_SECRET` protege
-`POST /api/games/create-token`; sin secreto fuerte responde 503 (cerrado).
-Los juegos iniciados mediante `/jugar` y OAuth no necesitan ese endpoint
-interno.
 
 ## Seguridad de red
 
-Los logs entregados el 12-10-2026 muestran peticiones automáticas desde
-Internet buscando archivos sensibles en ProphetGames. Esto no demuestra un
-acceso exitoso, pero indica que hay una superficie pública expuesta.
-
-Recomendado: poner ProphetGames detrás de un reverse proxy HTTPS (Nginx o
-equivalente), configurar `GAMES_BIND_HOST=127.0.0.1`, mantener el puerto 3850
-accesible SOLO localmente y servir `GAMES_BASE_URL` desde un dominio HTTPS.
-**No cierres el puerto sin configurar primero el proxy**, porque podrías
-romper Discord Activities y los juegos externos. Comprobar certificados,
-WebSockets y el enrutamiento `/.proxy` del SDK antes de aplicar el firewall.
-
-No cambiar `GAMES_BIND_HOST` en un VPS en producción sin validar esa topología:
-el valor por defecto conserva el comportamiento previo (`0.0.0.0`) y emite
-una advertencia explícita al arrancar.
+El dashboard escucha en `127.0.0.1:3789` y Lavalink en `127.0.0.1:2333`.
+Para exponer el dashboard fuera del servidor, usar un reverse proxy HTTPS
+(Nginx o equivalente) con certificados TLS válidos.
 
 ## Fuera de alcance de esta migración conservadora
 
 No se mueven decenas de archivos ni se renombra masivamente `commands/`,
-`events/`, `modules/`, `web/` y `games/`, porque eso podría romper cientos
+`events/`, `modules/` y `web/`, porque eso podría romper cientos
 de imports en el servidor productivo. La estructura actual queda documentada
 en `docs/REFACTOR_PLAN.md`; el traslado de módulos se puede hacer en fases
 con pruebas de integración y respaldo.
@@ -141,12 +116,5 @@ Ambos comandos mandan una **vista previa** al canal real, sin alterar métricas
 de miembros ni crear/sacar usuarios. Si la vista previa funciona pero un
 ingreso real no produce mensaje, hay que comprobar que el evento
 `guildMemberAdd` efectivamente llegue desde el Gateway de Discord. Si falla
-solo la imagen, revisá el módulo nativo `canvas` y el permiso
+si solo la imagen, revisá el módulo nativo `canvas` y el permiso
 `AttachFiles`.
-
-## WebSockets de juegos
-
-Los mensajes WebSocket tienen tamaño máximo de 64 KiB y los tokens de sesión
-expirados dejan de autorizar acciones. El modo demo está deshabilitado salvo
-configuración explícita `GAMES_DEMO_ENABLED=true`, ambiente de desarrollo y
-cliente desde loopback; nunca en el VPS de producción.

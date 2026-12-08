@@ -3,8 +3,9 @@
 //  Gestión de membresías premium
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require('discord.js');
 const membership = require('../../modules/membershipIntegration');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -92,24 +93,25 @@ async function handleVer(interaction) {
     const memberships = membership.getUserMemberships(interaction.user.id, interaction.guildId);
     const embed = membership.generateUserMembershipEmbed(memberships);
 
-    return interaction.reply({ embeds: [embed], ephemeral: true });
+    return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
 }
 
 async function handleTienda(interaction) {
     const tiers = membership.getGuildTiers(interaction.guildId);
 
     if (tiers.length === 0) {
-        return interaction.reply({ 
-            content: 'No hay membresías disponibles en este servidor.', 
-            ephemeral: true 
-        });
+        return interaction.reply(notice({
+            title: 'Sin membresías',
+            description: 'No hay membresías disponibles en este servidor por el momento.',
+            tone: 'info',
+        }));
     }
 
     const embed = membership.generateTiersEmbed(tiers);
 
     // Botones para cada tier
     const rows = [];
-    const buttons = tiers.slice(0, 5).map(t => 
+    const buttons = tiers.slice(0, 5).map(t =>
         new ButtonBuilder()
             .setCustomId(`premium_buy_${t.id}`)
             .setLabel(`${t.name} - $${t.price}`)
@@ -128,28 +130,34 @@ async function handleComprar(interaction) {
     const tier = membership.getTier(tierId);
 
     if (!tier || tier.guild_id !== interaction.guildId) {
-        return interaction.reply({ content: '❌ Tier no encontrado.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Tier no encontrado',
+            description: 'No encontramos ese nivel de membresía en este servidor.',
+            tone: 'error',
+        }));
     }
 
     // Intentar Mercado Pago si está configurado
     if (process.env.MERCADO_PAGO_ACCESS_TOKEN) {
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const result = await membership.createMercadoPagoPreference(
-            tier, 
-            interaction.user.id, 
+            tier,
+            interaction.user.id,
             interaction.guildId
         );
 
         if (result.success) {
-            const embed = new EmbedBuilder()
-                .setColor(0xFFD700)
-                .setTitle(`💳 Comprar ${tier.name}`)
-                .setDescription(`Para completar tu compra, haz clic en el botón de abajo.`)
-                .addFields(
+            const embed = makeEmbed({
+                title: `💳 Comprar ${tier.name}`,
+                description: 'Para completar tu compra, hacé clic en el botón de abajo.',
+                color: 0xFFD700,
+                fields: [
                     { name: 'Precio', value: `$${tier.price} ${tier.currency}`, inline: true },
                     { name: 'Duración', value: `${tier.duration_days} días`, inline: true }
-                );
+                ],
+                footer: 'Premium · Mercado Pago',
+            });
 
             const row = new ActionRowBuilder()
                 .addComponents(
@@ -163,19 +171,32 @@ async function handleComprar(interaction) {
             return interaction.editReply({ embeds: [embed], components: [row] });
         }
 
-        return interaction.editReply({ content: `❌ Error: ${result.error}` });
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'Error en el pago',
+                description: result.error || 'No se pudo generar el enlace de pago.',
+                tone: 'error',
+                footer: 'Premium',
+            })],
+        });
     }
 
     // Pago manual
-    return interaction.reply({
-        content: `💎 Para adquirir **${tier.name}** ($${tier.price} ${tier.currency}), contacta a un administrador.`,
-        ephemeral: true
-    });
+    return interaction.reply(notice({
+        title: `Membresía ${tier.name}`,
+        description: `Para adquirir **${tier.name}** ($${tier.price} ${tier.currency}), contactá a un administrador del servidor.`,
+        tone: 'info',
+        footer: 'Premium',
+    }));
 }
 
 async function handleCrear(interaction) {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-        return interaction.reply({ content: '❌ No tienes permisos.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Solo los administradores pueden crear tiers de membresía.',
+            tone: 'error',
+        }));
     }
 
     const nombre = interaction.options.getString('nombre');
@@ -195,22 +216,27 @@ async function handleCrear(interaction) {
         benefits: beneficios
     });
 
-    const embed = new EmbedBuilder()
-        .setColor(0x00FF00)
-        .setTitle('✅ Tier creado')
-        .addFields(
+    return interaction.reply(notice({
+        title: '✅ Tier creado',
+        description: `Se creó el tier **${nombre}** correctamente.`,
+        tone: 'success',
+        fields: [
             { name: 'ID', value: `#${tier.id}`, inline: true },
             { name: 'Nombre', value: nombre, inline: true },
             { name: 'Precio', value: `$${precio}`, inline: true },
             { name: 'Duración', value: `${duracion} días`, inline: true }
-        );
-
-    return interaction.reply({ embeds: [embed], ephemeral: true });
+        ],
+        footer: 'Premium · Administración',
+    }));
 }
 
 async function handleEditar(interaction) {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-        return interaction.reply({ content: '❌ No tienes permisos.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Solo los administradores pueden editar tiers de membresía.',
+            tone: 'error',
+        }));
     }
 
     const id = interaction.options.getInteger('id');
@@ -228,33 +254,54 @@ async function handleEditar(interaction) {
     const tier = membership.updateTier(id, updates, interaction.guildId);
 
     if (!tier) {
-        return interaction.reply({ content: '❌ Tier no encontrado.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Tier no encontrado',
+            description: `No se encontró ningún tier con ID **#${id}**.`,
+            tone: 'warning',
+        }));
     }
 
-    return interaction.reply({ 
-        content: `✅ Tier **${tier.name}** actualizado.`, 
-        ephemeral: true 
-    });
+    return interaction.reply(notice({
+        title: 'Tier actualizado',
+        description: `El tier **${tier.name}** fue actualizado correctamente.`,
+        tone: 'success',
+        footer: 'Premium · Administración',
+    }));
 }
 
 async function handleEliminar(interaction) {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-        return interaction.reply({ content: '❌ No tienes permisos.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Solo los administradores pueden eliminar tiers de membresía.',
+            tone: 'error',
+        }));
     }
 
     const id = interaction.options.getInteger('id');
     const deleted = membership.deleteTier(id, interaction.guildId);
 
     if (deleted) {
-        return interaction.reply({ content: '✅ Tier eliminado.', ephemeral: true });
-    } else {
-        return interaction.reply({ content: '❌ Tier no encontrado.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Tier eliminado',
+            description: `El tier **#${id}** fue eliminado correctamente.`,
+            tone: 'success',
+        }));
     }
+    return interaction.reply(notice({
+        title: 'Tier no encontrado',
+        description: `No se encontró ningún tier con ID **#${id}**.`,
+        tone: 'warning',
+    }));
 }
 
 async function handleAsignar(interaction) {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-        return interaction.reply({ content: '❌ No tienes permisos.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Solo los administradores pueden asignar membresías.',
+            tone: 'error',
+        }));
     }
 
     const usuario = interaction.options.getUser('usuario');
@@ -272,23 +319,33 @@ async function handleAsignar(interaction) {
     );
 
     if (result.error) {
-        return interaction.reply({ content: `❌ ${result.error}`, ephemeral: true });
+        return interaction.reply(notice({
+            title: 'No se pudo asignar',
+            description: result.error,
+            tone: 'error',
+        }));
     }
 
-    const embed = new EmbedBuilder()
-        .setColor(0x00FF00)
-        .setTitle('💎 Membresía asignada')
-        .setDescription(`Se asignó **${result.tier?.name || 'Premium'}** a ${usuario}`)
-        .addFields(
+    const embed = makeEmbed({
+        title: '💎 Membresía asignada',
+        description: `Se asignó **${result.tier?.name || 'Premium'}** a ${usuario}.`,
+        tone: 'success',
+        fields: [
             { name: 'Expira', value: new Date(result.expiresAt).toLocaleDateString('es-AR'), inline: true }
-        );
+        ],
+        footer: 'Premium · Administración',
+    });
 
     return interaction.reply({ embeds: [embed] });
 }
 
 async function handleRevocar(interaction) {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-        return interaction.reply({ content: '❌ No tienes permisos.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Solo los administradores pueden revocar membresías.',
+            tone: 'error',
+        }));
     }
 
     const usuario = interaction.options.getUser('usuario');
@@ -302,65 +359,82 @@ async function handleRevocar(interaction) {
     );
 
     if (result.error) {
-        return interaction.reply({ content: `❌ ${result.error}`, ephemeral: true });
+        return interaction.reply(notice({
+            title: 'No se pudo revocar',
+            description: result.error,
+            tone: 'error',
+        }));
     }
 
-    return interaction.reply({ 
-        content: `✅ Membresía revocada de ${usuario}.`, 
-        ephemeral: true 
-    });
+    return interaction.reply(notice({
+        title: 'Membresía revocada',
+        description: `Se revocó la membresía de ${usuario}.`,
+        tone: 'success',
+    }));
 }
 
 async function handleLista(interaction) {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-        return interaction.reply({ content: '❌ No tienes permisos.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Solo los administradores pueden ver esta lista.',
+            tone: 'error',
+        }));
     }
 
     const tiers = membership.getGuildTiers(interaction.guildId, false);
 
     if (tiers.length === 0) {
-        return interaction.reply({ content: 'No hay tiers creados.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Sin tiers',
+            description: 'Todavía no hay tiers de membresía creados.',
+            tone: 'info',
+        }));
     }
 
-    const embed = new EmbedBuilder()
-        .setColor(0x5865F2)
-        .setTitle('📋 Lista de Tiers')
-        .setDescription(
-            tiers.map(t => 
-                `**#${t.id} ${t.name}**\n` +
-                `💰 $${t.price} ${t.currency} | ⏱️ ${t.duration_days} días\n` +
-                `🎭 Rol: ${t.role_id ? `<@&${t.role_id}>` : 'Ninguno'} | 📊 ${t.is_active ? 'Activo' : 'Inactivo'}`
-            ).join('\n\n')
-        );
+    const embed = makeEmbed({
+        title: '📋 Lista de Tiers',
+        tone: 'info',
+        description: tiers.map(t =>
+            `**#${t.id} ${t.name}**\n` +
+            `💰 $${t.price} ${t.currency} | ⏱️ ${t.duration_days} días\n` +
+            `🎭 Rol: ${t.role_id ? `<@&${t.role_id}>` : 'Ninguno'} | 📊 ${t.is_active ? 'Activo' : 'Inactivo'}`
+        ).join('\n\n'),
+        footer: 'Premium · Administración',
+    });
 
-    return interaction.reply({ embeds: [embed], ephemeral: true });
+    return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
 }
 
 async function handleVencimientos(interaction) {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-        return interaction.reply({ content: '❌ No tienes permisos.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Solo los administradores pueden consultar vencimientos.',
+            tone: 'error',
+        }));
     }
 
     const dias = interaction.options.getInteger('dias') || 7;
     const expiring = membership.getExpiringMemberships(interaction.guildId, dias);
 
     if (expiring.length === 0) {
-        return interaction.reply({ 
-            content: `No hay membresías venciendo en los próximos ${dias} días.`, 
-            ephemeral: true 
-        });
+        return interaction.reply(notice({
+            title: 'Sin vencimientos próximos',
+            description: `No hay membresías venciendo en los próximos **${dias}** días.`,
+            tone: 'info',
+        }));
     }
 
-    const embed = new EmbedBuilder()
-        .setColor(0xFFD700)
-        .setTitle(`⏰ Membresías por vencer (${dias} días)`)
-        .setDescription(
-            expiring.map(m => {
-                const daysLeft = Math.ceil((m.expires_at - Date.now()) / (24 * 60 * 60 * 1000));
-                return `<@${m.user_id}> - **${m.tier_name}**\n` +
-                       `📅 Expira en ${daysLeft} días`;
-            }).join('\n\n')
-        );
+    const embed = makeEmbed({
+        title: `⏰ Membresías por vencer (${dias} días)`,
+        color: 0xFFD700,
+        description: expiring.map(m => {
+            const daysLeft = Math.ceil((m.expires_at - Date.now()) / (24 * 60 * 60 * 1000));
+            return `<@${m.user_id}> - **${m.tier_name}**\n📅 Expira en ${daysLeft} días`;
+        }).join('\n\n'),
+        footer: 'Premium · Administración',
+    });
 
-    return interaction.reply({ embeds: [embed], ephemeral: true });
+    return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
 }

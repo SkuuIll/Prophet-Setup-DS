@@ -1,7 +1,8 @@
 // ═══ COMANDO: /gamble ═══
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { stmts } = require('../../database');
 const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 const WIN_PHRASES = [
     '🎉 ¡La ruleta giró a tu favor!',
@@ -52,20 +53,26 @@ module.exports = {
         // Evitar importes manipulados o premios fuera del rango de enteros seguros.
         if (!Number.isSafeInteger(amount) || amount < 10
             || amount > Math.floor(Number.MAX_SAFE_INTEGER / 5)) {
-            return interaction.reply({ content: 'La apuesta debe ser un entero válido dentro del límite permitido.', flags: 64 });
+            return interaction.reply(notice({
+                title: 'Apuesta inválida',
+                description: 'La apuesta debe ser un número entero válido dentro del límite permitido.',
+                tone: 'warning',
+            }));
         }
 
         if (eco.balance < amount) {
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES.ERROR || 0xEF5350)
-                .setAuthor({ name: '🎰  Fondos Insuficientes' })
-                .setDescription(
-                    `> ❌ **No tenés suficiente saldo.**\n\n` +
-                    `> 💰 Apuesta: **${config.ECONOMIA.CURRENCY} ${amount.toLocaleString()}**\n` +
-                    `> 💵 Tu saldo: **${config.ECONOMIA.CURRENCY} ${eco.balance.toLocaleString()}**`
-                )
-                .setFooter({ text: 'Prophet Economy  ·  Usá /work o /daily para ganar más' });
-            return interaction.reply({ embeds: [embed], flags: 64 });
+            return interaction.reply({
+                embeds: [makeEmbed({
+                    title: '🎰 Fondos insuficientes',
+                    description:
+                        `> ❌ **No tenés suficiente saldo.**\n\n` +
+                        `> 💰 Apuesta: **${config.ECONOMIA.CURRENCY} ${amount.toLocaleString('es-AR')}**\n` +
+                        `> 💵 Tu saldo: **${config.ECONOMIA.CURRENCY} ${eco.balance.toLocaleString('es-AR')}**`,
+                    tone: 'error',
+                    footer: 'Economía · Usá /work o /daily para ganar más',
+                })],
+                flags: MessageFlags.Ephemeral,
+            });
         }
 
         await interaction.deferReply();
@@ -78,14 +85,16 @@ module.exports = {
         const slotDisplay = `\`╔══════════╗\`\n\`║\` ${s1} \`│\` ${s2} \`│\` ${s3} \`║\`\n\`╚══════════╝\``;
 
         // Animación de giro
-        const spinEmbed = new EmbedBuilder()
-            .setColor(0x9C27B0)
-            .setAuthor({ name: '🎰  Casino Prophet · Girando...', iconURL: interaction.user.displayAvatarURL() })
-            .setDescription(
-                `> 🎲 Apostando **${config.ECONOMIA.CURRENCY} ${amount.toLocaleString()}**...\n\n` +
+        const spinEmbed = makeEmbed({
+            title: '🎰 Casino Prophet · Girando...',
+            iconURL: interaction.user.displayAvatarURL(),
+            tone: 'primary',
+            description:
+                `> 🎲 Apostando **${config.ECONOMIA.CURRENCY} ${amount.toLocaleString('es-AR')}**...\n\n` +
                 `\`╔══════════╗\`\n\`║\` ❓ \`│\` ❓ \`│\` ❓ \`║\`\n\`╚══════════╝\`\n\n` +
-                `> *Los rodillos están girando...*`
-            );
+                `> *Los rodillos están girando...*`,
+            footer: 'Casino Prophet',
+        });
         await interaction.editReply({ embeds: [spinEmbed] });
 
 
@@ -120,8 +129,12 @@ module.exports = {
         );
         if (!settlement.success) {
             return interaction.editReply({
-                content: 'La apuesta no se procesó: saldo insuficiente o límite alcanzado.',
-                embeds: []
+                embeds: [makeEmbed({
+                    title: 'Apuesta no procesada',
+                    description: 'Saldo insuficiente o límite permitido alcanzado.',
+                    tone: 'error',
+                    footer: 'Casino Prophet',
+                })],
             });
         }
         await new Promise(r => setTimeout(r, 1800));
@@ -129,33 +142,36 @@ module.exports = {
         if (multiplier > 0) {
             const newBal = settlement.balance;
 
-            const embed = new EmbedBuilder()
-                .setColor(multiplier >= 3 ? 0xFFD700 : config.COLORES.SUCCESS || 0x69F0AE)
-                .setAuthor({ name: `🎰  ${resultLabel} (x${multiplier})`, iconURL: interaction.user.displayAvatarURL() })
-                .setDescription(
+            const embed = makeEmbed({
+                title: `🎰 ${resultLabel} (x${multiplier})`,
+                iconURL: interaction.user.displayAvatarURL(),
+                color: multiplier >= 3 ? 0xFFD700 : undefined,
+                tone: 'success',
+                description:
                     `${slotDisplay}\n\n` +
                     `> ${phrase}\n\n` +
-                    `> 💰 Apuesta: **${config.ECONOMIA.CURRENCY} ${amount.toLocaleString()}**\n` +
-                    `> 🏆 Ganancia: **+${config.ECONOMIA.CURRENCY} ${netGain.toLocaleString()}** (x${multiplier})\n` +
-                    `> 💵 Nuevo saldo: **${config.ECONOMIA.CURRENCY} ${newBal.toLocaleString()}**`
-                )
-                .setFooter({ text: 'Prophet Casino  ·  ¿Otra ronda?' })
-                .setTimestamp();
+                    `> 💰 Apuesta: **${config.ECONOMIA.CURRENCY} ${amount.toLocaleString('es-AR')}**\n` +
+                    `> 🏆 Ganancia: **+${config.ECONOMIA.CURRENCY} ${netGain.toLocaleString('es-AR')}** (x${multiplier})\n` +
+                    `> 💵 Nuevo saldo: **${config.ECONOMIA.CURRENCY} ${newBal.toLocaleString('es-AR')}**`,
+                footer: 'Casino Prophet · ¿Otra ronda?',
+                timestamp: true,
+            });
             await interaction.editReply({ embeds: [embed] });
         } else {
             const newBal = settlement.balance;
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES.ERROR || 0xEF5350)
-                .setAuthor({ name: `🎰  ${resultLabel}`, iconURL: interaction.user.displayAvatarURL() })
-                .setDescription(
+            const embed = makeEmbed({
+                title: `🎰 ${resultLabel}`,
+                iconURL: interaction.user.displayAvatarURL(),
+                tone: 'error',
+                description:
                     `${slotDisplay}\n\n` +
                     `> ${phrase}\n\n` +
-                    `> 💸 **-${config.ECONOMIA.CURRENCY} ${amount.toLocaleString()}**\n` +
-                    `> 💵 Nuevo saldo: **${config.ECONOMIA.CURRENCY} ${newBal.toLocaleString()}**`
-                )
-                .setFooter({ text: 'Prophet Casino  ·  Mejor suerte la próxima' })
-                .setTimestamp();
+                    `> 💸 **-${config.ECONOMIA.CURRENCY} ${amount.toLocaleString('es-AR')}**\n` +
+                    `> 💵 Nuevo saldo: **${config.ECONOMIA.CURRENCY} ${newBal.toLocaleString('es-AR')}**`,
+                footer: 'Casino Prophet · Mejor suerte la próxima',
+                timestamp: true,
+            });
             await interaction.editReply({ embeds: [embed] });
         }
     }

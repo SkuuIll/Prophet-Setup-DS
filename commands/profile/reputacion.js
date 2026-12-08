@@ -3,9 +3,10 @@
 //  Sistema de reputación entre usuarios
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const { stmts } = require('../../database');
 const { trackReputation } = require('../../modules/profileSystem');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 const REP_COOLDOWN = 24 * 60 * 60 * 1000; // 24 horas
 
@@ -65,11 +66,19 @@ async function handleGiveRep(interaction) {
 
     // Validaciones
     if (receiver.bot) {
-        return interaction.reply({ content: '❌ No puedes dar reputación a bots.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Acción inválida',
+            description: 'No podés dar reputación a bots.',
+            tone: 'error',
+        }));
     }
 
     if (receiver.id === giver.id) {
-        return interaction.reply({ content: '❌ No puedes darte reputación a ti mismo.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Acción inválida',
+            description: 'No podés darte reputación a vos mismo.',
+            tone: 'error',
+        }));
     }
 
     // Verificar cooldown
@@ -81,10 +90,11 @@ async function handleGiveRep(interaction) {
         const remaining = REP_COOLDOWN - (now - lastRep);
         const hours = Math.floor(remaining / (60 * 60 * 1000));
         const minutes = Math.floor((remaining % (60 * 60 * 1000)) / (60 * 1000));
-        return interaction.reply({
-            content: `⏰ Debes esperar **${hours}h ${minutes}m** antes de dar otra reputación.`,
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Cooldown activo',
+            description: `Tenés que esperar **${hours}h ${minutes}m** antes de volver a dar reputación.`,
+            tone: 'warning',
+        }));
     }
 
     // Dar reputación
@@ -108,17 +118,15 @@ async function handleGiveRep(interaction) {
         reason: reason || null
     });
 
-    const embed = new EmbedBuilder()
-        .setColor(0xFFD700)
-        .setAuthor({
-            name: `${giver.username} dio reputación a ${receiver.username}`,
-            iconURL: receiver.displayAvatarURL({ dynamic: true })
-        })
-        .setDescription(
+    const embed = makeEmbed({
+        title: `${giver.username} dio reputación a ${receiver.username}`,
+        iconURL: receiver.displayAvatarURL({ size: 128 }),
+        color: 0xFFD700,
+        description:
             `⭐ **${receiver}** ahora tiene **${newRep}** punto(s) de reputación.\n` +
-            (reason ? `\n> *"${reason}"*` : '')
-        )
-        .setFooter({ text: 'Vuelve en 24 horas para dar más reputación' });
+            (reason ? `\n> *"${reason}"*` : ''),
+        footer: 'Volvé en 24 horas para dar más reputación',
+    });
 
     await interaction.reply({ embeds: [embed] });
 }
@@ -127,13 +135,13 @@ async function handleViewRep(interaction) {
     const target = interaction.options.getUser('usuario') || interaction.user;
     const rep = stmts.getReputation(target.id);
 
-    const embed = new EmbedBuilder()
-        .setColor(0xFFD700)
-        .setAuthor({
-            name: `Reputación de ${target.username}`,
-            iconURL: target.displayAvatarURL({ dynamic: true })
-        })
-        .setDescription(`⭐ **${rep}** punto(s) de reputación`);
+    const embed = makeEmbed({
+        title: `Reputación de ${target.username}`,
+        iconURL: target.displayAvatarURL({ size: 128 }),
+        color: 0xFFD700,
+        description: `⭐ **${rep}** punto(s) de reputación.`,
+        footer: 'Perfil · Reputación',
+    });
 
     await interaction.reply({ embeds: [embed] });
 }
@@ -144,18 +152,25 @@ async function handleTopRep(interaction) {
     const top = stmts.getTopReputation(10);
 
     if (top.length === 0) {
-        return interaction.editReply('Aún no hay usuarios con reputación.');
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'Top Reputación',
+                description: 'Todavía no hay usuarios con puntos de reputación.',
+                tone: 'info',
+                footer: 'Perfil · Reputación',
+            })],
+        });
     }
 
-    const embed = new EmbedBuilder()
-        .setColor(0xFFD700)
-        .setTitle('⭐ Top Reputación')
-        .setDescription(
-            top.map((u, i) => {
-                const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
-                return `${medal} <@${u.id}> — **${u.reputation}** pts`;
-            }).join('\n')
-        );
+    const embed = makeEmbed({
+        title: '⭐ Top Reputación',
+        color: 0xFFD700,
+        description: top.map((u, i) => {
+            const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
+            return `${medal} <@${u.id}> — **${u.reputation}** pts`;
+        }).join('\n'),
+        footer: 'Perfil · Reputación',
+    });
 
     await interaction.editReply({ embeds: [embed] });
 }

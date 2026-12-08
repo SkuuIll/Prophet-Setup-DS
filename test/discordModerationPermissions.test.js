@@ -35,5 +35,7 @@ test('/reactionroles: no permite crear paneles a usuarios sin permisos', async (
         reply: async m => messages.push(m),
     });
     assert.equal(messages.length, 1);
-    assert.match(messages[0].content, /administrador/i);
+    const denialText = messages[0].content || messages[0].embeds?.[0]?.toJSON().description || '';
+    assert.match(String(denialText), /administrador/i);
+    assert.equal(messages[0].flags || (messages[0].ephemeral ? 64 : 0), 64);
 });

@@ -3,7 +3,8 @@
 // Cronómetro y temporizador con alarmas
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 // Almacenar cronómetros activos
 const cronometrosActivos = new Map();
@@ -71,10 +72,11 @@ module.exports = {
         const key = `${userId}_${nombre}`;
 
         if (cronometrosActivos.has(key)) {
-            return interaction.reply({ 
-                content: `❌ Ya tenés un cronómetro activo llamado **"${nombre}"**. Detenelo primero.`, 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Cronómetro ya activo',
+                description: `Ya tenés un cronómetro activo llamado **"${nombre}"**. Detenelo primero.`,
+                tone: 'warning',
+            }));
         }
 
         cronometrosActivos.set(key, {
@@ -83,15 +85,17 @@ module.exports = {
             channelId: interaction.channelId
         });
 
-        const embed = new EmbedBuilder()
-            .setTitle('▶️ Cronómetro Iniciado')
-            .setDescription(`Cronómetro **"${nombre}"** iniciado`)
-            .addFields(
+        const embed = makeEmbed({
+            title: '▶️ Cronómetro Iniciado',
+            description: `Cronómetro **"${nombre}"** iniciado`,
+            tone: 'success',
+            fields: [
                 { name: '⏱️ Tiempo', value: '`00:00:00`', inline: true },
                 { name: '🆔 Nombre', value: `\`${nombre}\``, inline: true }
-            )
-            .setColor(0x4CAF50)
-            .setTimestamp();
+            ],
+            footer: 'Cronómetro',
+            timestamp: true,
+        });
 
         const row = new ActionRowBuilder()
             .addComponents(
@@ -116,24 +120,27 @@ module.exports = {
 
         const crono = cronometrosActivos.get(key);
         if (!crono) {
-            return interaction.reply({ 
-                content: `❌ No tenés un cronómetro activo llamado **"${nombre}"**.`, 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Cronómetro no encontrado',
+                description: `No tenés un cronómetro activo llamado **"${nombre}"**.`,
+                tone: 'warning',
+            }));
         }
 
         const tiempoTranscurrido = Date.now() - crono.inicio;
         cronometrosActivos.delete(key);
 
-        const embed = new EmbedBuilder()
-            .setTitle('⏹️ Cronómetro Detenido')
-            .setDescription(`Cronómetro **"${nombre}"** finalizado`)
-            .addFields(
+        const embed = makeEmbed({
+            title: '⏹️ Cronómetro Detenido',
+            description: `Cronómetro **"${nombre}"** finalizado`,
+            tone: 'error',
+            fields: [
                 { name: '⏱️ Tiempo Total', value: `\`${formatTime(tiempoTranscurrido)}\``, inline: true },
-                { name: '📊 Milisegundos', value: `\`${tiempoTranscurrido.toLocaleString()}ms\``, inline: true }
-            )
-            .setColor(0xF44336)
-            .setTimestamp();
+                { name: '📊 Milisegundos', value: `\`${tiempoTranscurrido.toLocaleString('es-AR')}ms\``, inline: true }
+            ],
+            footer: 'Cronómetro',
+            timestamp: true,
+        });
 
         return interaction.reply({ embeds: [embed] });
     },
@@ -154,38 +161,42 @@ module.exports = {
             userId
         });
 
-        const embed = new EmbedBuilder()
-            .setTitle('⏰ Temporizador Iniciado')
-            .setDescription(`Te avisaré en **${minutos}m ${segundos}s**`)
-            .addFields(
+        const embed = makeEmbed({
+            title: '⏰ Temporizador Iniciado',
+            description: `Te avisaré en **${minutos}m ${segundos}s**`,
+            tone: 'warning',
+            fields: [
                 { name: '📝 Mensaje', value: mensaje, inline: false },
                 { name: '⏱️ Duración', value: `\`${minutos}:${segundos.toString().padStart(2, '0')}\``, inline: true }
-            )
-            .setColor(0xFF9800)
-            .setTimestamp();
+            ],
+            footer: 'Temporizador',
+            timestamp: true,
+        });
 
         await interaction.reply({ embeds: [embed] });
 
         // Programar alerta
         setTimeout(async () => {
             temporizadores.delete(key);
-            
+
             try {
                 const channel = await interaction.client.channels.fetch(interaction.channelId);
                 if (channel) {
-                    const alertEmbed = new EmbedBuilder()
-                        .setTitle('⏰ ¡Tiempo!')
-                        .setDescription(`**${mensaje}**`)
-                        .addFields(
+                    const alertEmbed = makeEmbed({
+                        title: '⏰ ¡Tiempo!',
+                        description: `**${mensaje}**`,
+                        tone: 'warning',
+                        fields: [
                             { name: '👤 Para', value: `<@${userId}>`, inline: true },
                             { name: '⏱️ Duración', value: `${minutos}m ${segundos}s`, inline: true }
-                        )
-                        .setColor(0xFF5722)
-                        .setTimestamp();
+                        ],
+                        footer: 'Temporizador finalizado',
+                        timestamp: true,
+                    });
 
-                    await channel.send({ 
+                    await channel.send({
                         content: `<@${userId}>`,
-                        embeds: [alertEmbed] 
+                        embeds: [alertEmbed]
                     });
                 }
             } catch (err) {
@@ -207,7 +218,7 @@ module.exports = {
             }
         }
 
-        for (const [key, value] of temporizadores) {
+        for (const [, value] of temporizadores) {
             if (value.userId === userId) {
                 const restante = Math.max(0, value.endTime - Date.now());
                 userTimers.push({
@@ -218,19 +229,16 @@ module.exports = {
         }
 
         if (userCronos.length === 0 && userTimers.length === 0) {
-            return interaction.reply({ 
-                content: '📋 No tenés cronómetros ni temporizadores activos.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Sin tiempos activos',
+                description: 'No tenés cronómetros ni temporizadores activos en este momento.',
+                tone: 'info',
+            }));
         }
 
-        const embed = new EmbedBuilder()
-            .setTitle('⏱️ Tiempos Activos')
-            .setColor(0x9C27B0)
-            .setTimestamp();
-
+        const fields = [];
         if (userCronos.length > 0) {
-            embed.addFields({
+            fields.push({
                 name: '▶️ Cronómetros',
                 value: userCronos.map(c => `**${c.nombre}**: \`${c.transcurrido}\``).join('\n'),
                 inline: false
@@ -238,12 +246,21 @@ module.exports = {
         }
 
         if (userTimers.length > 0) {
-            embed.addFields({
+            fields.push({
                 name: '⏰ Temporizadores',
                 value: userTimers.map(t => `**${t.mensaje}**: \`${t.restante}\``).join('\n'),
                 inline: false
             });
         }
+
+        const embed = makeEmbed({
+            title: '⏱️ Tiempos Activos',
+            description: 'Resumen de tus cronómetros y temporizadores en curso.',
+            tone: 'primary',
+            fields,
+            footer: 'Cronómetro',
+            timestamp: true,
+        });
 
         return interaction.reply({ embeds: [embed] });
     }

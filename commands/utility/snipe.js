@@ -1,7 +1,6 @@
 // ═══ COMANDO: /snipe — Ver últimos mensajes borrados/editados ═══
-const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
-const { notice } = require('../../utils/discordUI');
-const config = require('../../config');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -43,62 +42,61 @@ module.exports = {
             const snipes = Array.isArray(snipeList) ? snipeList : (snipeList ? [snipeList] : []);
 
             if (snipes.length === 0 || !snipes[index]) {
-                return interaction.reply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(config.COLORES.WARN || 0xFFB74D)
-                        .setDescription('> 🕳️ No hay mensajes borrados recientemente en este canal.')
-                        .setFooter({ text: 'Prophet  ·  Snipe' })],
-                    ephemeral: true
-                });
+                return interaction.reply(notice({
+                    title: 'Sin mensajes borrados',
+                    description: '🕳️ No hay mensajes borrados recientemente en este canal.',
+                    tone: 'warning',
+                    footer: 'Snipe',
+                }));
             }
 
             const snipe = snipes[index];
             const hace = formatTimeAgo(snipe.timestamp);
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES.ERROR || 0xEF5350)
-                .setAuthor({ name: `🗑️  Mensaje borrado #${index + 1}`, iconURL: snipe.author.displayAvatarURL() })
-                .setDescription(
+            const embed = makeEmbed({
+                title: `🗑️ Mensaje borrado #${index + 1}`,
+                iconURL: snipe.author.displayAvatarURL(),
+                tone: 'error',
+                description:
                     `> **Autor:** ${snipe.author.tag}\n` +
                     `> **Borrado hace:** \`${hace}\`\n\n` +
-                    `\`\`\`\n${(snipe.content || '[Solo imagen/archivo]').slice(0, 800)}\n\`\`\``
-                )
-                .setFooter({ text: `${snipes.length} borrados en caché  ·  Prophet Snipe` })
-                .setTimestamp(snipe.timestamp);
+                    `\`\`\`\n${(snipe.content || '[Solo imagen/archivo]').slice(0, 800)}\n\`\`\``,
+                image: snipe.image || undefined,
+                footer: `${snipes.length} borrados en caché · Snipe`,
+                timestamp: snipe.timestamp,
+            });
 
-            if (snipe.image) embed.setImage(snipe.image);
-
-            return interaction.reply({ embeds: [embed], flags: 64, allowedMentions: { parse: [] } });
+            return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
         } else if (sub === 'editado') {
             const editList = interaction.client.editSnipes?.get(interaction.channel.id);
 
             if (!editList || editList.length === 0 || !editList[index]) {
-                return interaction.reply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(config.COLORES.WARN || 0xFFB74D)
-                        .setDescription('> ✏️ No hay ediciones recientes en este canal.')
-                        .setFooter({ text: 'Prophet  ·  Edit Snipe' })],
-                    ephemeral: true
-                });
+                return interaction.reply(notice({
+                    title: 'Sin ediciones recientes',
+                    description: '✏️ No hay ediciones recientes en este canal.',
+                    tone: 'warning',
+                    footer: 'Edit Snipe',
+                }));
             }
 
             const edit = editList[index];
             const hace = formatTimeAgo(edit.timestamp);
 
-            const embed = new EmbedBuilder()
-                .setColor(config.COLORES.WARN || 0xFFB74D)
-                .setAuthor({ name: `✏️  Edición #${index + 1}`, iconURL: edit.author.displayAvatarURL() })
-                .setDescription(
+            const embed = makeEmbed({
+                title: `✏️ Edición #${index + 1}`,
+                iconURL: edit.author.displayAvatarURL(),
+                tone: 'warning',
+                description:
                     `> **Autor:** ${edit.author.tag}\n` +
                     `> **Editado hace:** \`${hace}\`\n\n` +
                     `**Antes:**\n\`\`\`\n${edit.oldContent.slice(0, 400)}\n\`\`\`\n` +
-                    `**Después:**\n\`\`\`\n${edit.newContent.slice(0, 400)}\n\`\`\``
-                )
-                .setFooter({ text: `${editList.length} ediciones en caché  ·  Prophet Snipe` })
-                .setTimestamp(edit.timestamp);
+                    `**Después:**\n\`\`\`\n${edit.newContent.slice(0, 400)}\n\`\`\``,
+                footer: `${editList.length} ediciones en caché · Snipe`,
+                timestamp: edit.timestamp,
+            });
 
-            return interaction.reply({ embeds: [embed], flags: 64, allowedMentions: { parse: [] } });
+            return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
         }
     }
 };

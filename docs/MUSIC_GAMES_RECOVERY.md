@@ -1,5 +1,7 @@
 # Prophet Music y Games — validación antes del próximo despliegue
 
+> **Nota de actualización (diciembre 2026):** `ProphetGames` y `/jugar` fueron retirados del repositorio posteriormente; este documento se conserva como registro histórico de la revisión de octubre de 2026.
+
 **Revisión de 13 de octubre de 2026.** La IA del VPS confirmó que `ProphetBot`, `ProphetMusic`, `ProphetGames` y `ProphetLavalink` están `online` y que la actualización automática de `main` quedó comentada en crontab, con respaldo privado. Esta afirmación proviene del informe del administrador; no se ha ejecutado el nuevo commit en producción.
 
 ## Arreglos aplicados en main

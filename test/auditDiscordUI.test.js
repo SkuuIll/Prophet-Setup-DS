@@ -10,7 +10,9 @@ test('Inventario de UI contempla comandos de todas las categorías reales', () =
     assert.ok(audit.categories.mod.total >= 8);
     assert.ok(audit.categories.utility.total >= 20);
     assert.ok(audit.redesigned > 0);
+    assert.equal(audit.pending, 0, 'Todos los comandos deben usar el tema unificado discordUI');
     assert.equal(audit.pending + audit.redesigned, audit.total);
+    assert.ok(audit.files.every(x => x.privateReplyLegacy === 0), 'No debe quedar ephemeral: true legado en comandos');
     assert.ok(audit.files.some(x => x.path === 'utility/ayuda.js' && x.themeIntegrated));
     assert.ok(audit.files.some(x => x.path === 'economy/balance.js' && x.themeIntegrated));
 });

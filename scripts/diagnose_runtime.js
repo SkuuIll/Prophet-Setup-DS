@@ -108,7 +108,6 @@ async function main() {
         databaseFilePresent: fs.existsSync(path.join(root, 'data', 'prophet.sqlite')),
         health: {
             dashboard: await healthProbe('http://127.0.0.1:3789/api/health'),
-            games: await healthProbe('http://127.0.0.1:3850/api/games/health'),
         },
         notes: [
             'Los recuentos de errores provienen de fragmentos recientes de logs, no necesariamente de errores activos.',

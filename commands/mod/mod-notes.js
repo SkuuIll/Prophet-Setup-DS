@@ -3,8 +3,9 @@
 // Prophet Bot v2.9
 // ═══════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require('discord.js');
 const { addModNote, getUserModNotes, deleteModNote, logSecurityEvent } = require('../../modules/advancedMod');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -51,10 +52,11 @@ module.exports = {
     async execute(interaction) {
         // Verificar permisos
         if (!interaction.inGuild?.() || !interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) {
-            return interaction.reply({
-                content: '❌ No tenés permisos para usar este comando.',
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: 'No tenés permisos para usar este comando de moderación.',
+                tone: 'error',
+            }));
         }
 
         const subcommand = interaction.options.getSubcommand();
@@ -87,49 +89,54 @@ async function addNote(interaction, guildId, modId) {
     }, 'low', modId);
 
     const typeEmoji = {
-        'info': 'ℹ️',
-        'warning': '⚠️',
-        'danger': '🔴',
-        'positive': '✅'
+        info: 'ℹ️',
+        warning: '⚠️',
+        danger: '🔴',
+        positive: '✅'
     };
 
-    const typeColor = {
-        'info': 0x42A5F5,
-        'warning': 0xFFB74D,
-        'danger': 0xEF5350,
-        'positive': 0x69F0AE
+    const typeTone = {
+        info: 'info',
+        warning: 'warning',
+        danger: 'error',
+        positive: 'success'
     };
 
-    const embed = new EmbedBuilder()
-        .setTitle(`${typeEmoji[type]} Nota Agregada`)
-        .setColor(typeColor[type])
-        .addFields(
-            { name: 'Usuario', value: `<@${user.id}> (${user.tag})`, inline: true },
-            { name: 'Tipo', value: type.toUpperCase(), inline: true },
-            { name: 'Nota', value: note }
-        )
-        .setFooter({ text: `Por ${interaction.user.tag}` })
-        .setTimestamp();
+    const fields = [
+        { name: 'Usuario', value: `<@${user.id}> (${user.tag})`, inline: true },
+        { name: 'Tipo', value: type.toUpperCase(), inline: true },
+        { name: 'Nota', value: note }
+    ];
 
     // Notificar al usuario si es warning o danger
     if (['warning', 'danger'].includes(type)) {
         try {
-            const dmEmbed = new EmbedBuilder()
-                .setTitle(`${typeEmoji[type]} Nota de Moderación`)
-                .setColor(typeColor[type])
-                .setDescription(`Se te ha agregado una nota de moderación en **${interaction.guild.name}**.`)
-                .addFields({ name: 'Mensaje', value: note })
-                .setFooter({ text: 'Si creés que es un error, contactá al staff.' })
-                .setTimestamp();
-            
+            const dmEmbed = makeEmbed({
+                title: `${typeEmoji[type]} Nota de Moderación`,
+                tone: typeTone[type],
+                description: `Se te ha agregado una nota de moderación en **${interaction.guild.name}**.`,
+                fields: [{ name: 'Mensaje', value: note }],
+                footer: 'Si creés que es un error, contactá al staff.',
+                timestamp: true,
+            });
+
             await user.send({ embeds: [dmEmbed] });
-            embed.addFields({ name: 'DM', value: '✅ Enviado', inline: true });
+            fields.push({ name: 'DM', value: '✅ Enviado', inline: true });
         } catch {
-            embed.addFields({ name: 'DM', value: '❌ No se pudo enviar', inline: true });
+            fields.push({ name: 'DM', value: '❌ No se pudo enviar', inline: true });
         }
     }
 
-    return interaction.reply({ embeds: [embed], ephemeral: true });
+    const embed = makeEmbed({
+        title: `${typeEmoji[type]} Nota Agregada`,
+        description: `Se registró la nota de moderación para <@${user.id}>.`,
+        tone: typeTone[type],
+        fields,
+        footer: `Moderación · Por ${interaction.user.tag}`,
+        timestamp: true,
+    });
+
+    return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
 }
 
 async function viewNotes(interaction, guildId) {
@@ -137,47 +144,44 @@ async function viewNotes(interaction, guildId) {
     const notes = getUserModNotes(user.id, guildId);
 
     if (notes.length === 0) {
-        return interaction.reply({
-            content: `📭 <@${user.id}> no tiene notas de moderación.`,
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Sin notas',
+            description: `<@${user.id}> no tiene notas de moderación registradas.`,
+            tone: 'info',
+        }));
     }
 
     const typeEmoji = {
-        'info': 'ℹ️',
-        'warning': '⚠️',
-        'danger': '🔴',
-        'positive': '✅'
+        info: 'ℹ️',
+        warning: '⚠️',
+        danger: '🔴',
+        positive: '✅'
     };
 
-    const embed = new EmbedBuilder()
-        .setTitle(`📋 Notas de ${user.tag}`)
-        .setColor(0xBB86FC)
-        .setThumbnail(user.displayAvatarURL({ dynamic: true }))
-        .setDescription(`Total: ${notes.length} notas`)
-        .setTimestamp();
-
-    // Mostrar las últimas 10 notas
     const recentNotes = notes.slice(0, 10);
-    
-    for (const note of recentNotes) {
+    const fields = recentNotes.map(note => {
         const date = new Date(note.created_at);
-        const dateStr = date.toLocaleDateString('es-AR', { 
-            day: '2-digit', 
-            month: '2-digit', 
-            year: 'numeric' 
+        const dateStr = date.toLocaleDateString('es-AR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric'
         });
-        
-        embed.addFields({
+        return {
             name: `${typeEmoji[note.note_type] || '📄'} #${note.id} — ${dateStr}`,
             value: `${note.note.substring(0, 150)}${note.note.length > 150 ? '...' : ''}\n*Por: <@${note.created_by}>*`,
             inline: false
-        });
-    }
+        };
+    });
 
-    if (notes.length > 10) {
-        embed.setFooter({ text: `Mostrando 10 de ${notes.length} notas` });
-    }
+    const embed = makeEmbed({
+        title: `📋 Notas de ${user.tag}`,
+        description: `Total de notas registradas: **${notes.length}**`,
+        tone: 'primary',
+        thumbnail: user.displayAvatarURL({ size: 128 }),
+        fields,
+        footer: notes.length > 10 ? `Mostrando 10 de ${notes.length} notas` : 'Moderación · Notas',
+        timestamp: true,
+    });
 
     // Agregar botón para ver más
     const row = new ActionRowBuilder()
@@ -188,7 +192,7 @@ async function viewNotes(interaction, guildId) {
                 .setStyle(ButtonStyle.Secondary)
         );
 
-    return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
+    return interaction.reply({ embeds: [embed], components: [row], flags: MessageFlags.Ephemeral });
 }
 
 async function deleteNote(interaction, modId) {
@@ -197,18 +201,20 @@ async function deleteNote(interaction, modId) {
     const result = deleteModNote(noteId);
 
     if (result.changes === 0) {
-        return interaction.reply({
-            content: '❌ No encontré una nota con ese ID.',
-            ephemeral: true
-        });
+        return interaction.reply(notice({
+            title: 'Nota no encontrada',
+            description: `No se encontró ninguna nota con el ID **#${noteId}**.`,
+            tone: 'warning',
+        }));
     }
 
     logSecurityEvent(interaction.guild.id, 'mod_note_deleted', {
         note_id: noteId
     }, 'low', modId);
 
-    return interaction.reply({
-        content: `🗑️ Nota #${noteId} eliminada correctamente.`,
-        ephemeral: true
-    });
+    return interaction.reply(notice({
+        title: 'Nota eliminada',
+        description: `🗑️ La nota **#${noteId}** fue eliminada correctamente.`,
+        tone: 'success',
+    }));
 }

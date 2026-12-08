@@ -1,7 +1,8 @@
 // ═══ COMANDO: /configurar-github ═══
 
-const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { stmts } = require('../../database');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -28,7 +29,7 @@ module.exports = {
         ),
 
     async execute(interaction) {
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const sub = interaction.options.getSubcommand();
 
         if (sub === 'agregar') {
@@ -40,7 +41,14 @@ module.exports = {
 
             // Validar formato owner/repo
             if (!repo.includes('/') || repo.split('/').length !== 2) {
-                return interaction.editReply({ content: '❌ El formato debe ser `owner/repo` (ej: `microsoft/vscode`).' });
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Formato inválido',
+                        description: 'El formato debe ser `owner/repo` (ej: `microsoft/vscode`).',
+                        tone: 'warning',
+                        footer: 'GitHub Monitor',
+                    })]
+                });
             }
 
             // Verificar que el repo existe en GitHub
@@ -48,28 +56,51 @@ module.exports = {
                 const res = await fetch(`https://api.github.com/repos/${repo}`, {
                     headers: { 'Accept': 'application/vnd.github+json' }
                 });
-                if (!res.ok) return interaction.editReply({ content: `❌ No encontré el repositorio \`${repo}\`. ¿Es público?` });
-            } catch (e) {
-                return interaction.editReply({ content: '❌ No pude verificar el repositorio. Revisá tu conexión.' });
+                if (!res.ok) {
+                    return interaction.editReply({
+                        embeds: [makeEmbed({
+                            title: 'Repositorio no encontrado',
+                            description: `No encontré el repositorio \`${repo}\`. ¿Es público?`,
+                            tone: 'warning',
+                            footer: 'GitHub Monitor',
+                        })]
+                    });
+                }
+            } catch {
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Error de red',
+                        description: 'No pude verificar el repositorio en GitHub. Intentá más tarde.',
+                        tone: 'error',
+                        footer: 'GitHub Monitor',
+                    })]
+                });
             }
 
             const existentes = stmts.getGithubSubs(interaction.guild.id);
             if (existentes.find(s => s.repo === repo)) {
-                return interaction.editReply({ content: `❌ \`${repo}\` ya está siendo monitoreado.` });
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Ya configurado',
+                        description: `\`${repo}\` ya está siendo monitoreado.`,
+                        tone: 'info',
+                        footer: 'GitHub Monitor',
+                    })]
+                });
             }
 
             stmts.addGithubSub(interaction.guild.id, repo, canal.id, rol?.id || null, trackCommits, trackReleases);
 
-            const embed = new EmbedBuilder()
-                .setColor(0x24292E)
-                .setAuthor({ name: '⚙️  GitHub configurado' })
-                .setDescription(
+            const embed = makeEmbed({
+                title: '⚙️ GitHub configurado',
+                color: 0x24292E,
+                description:
                     `> ✅ Monitoreo de **${repo}** activado\n` +
                     `> 📢 **Canal:** ${canal}\n` +
                     (rol ? `> 🔔 **Ping:** ${rol}\n` : '') +
-                    `> 📦 **Commits:** ${trackCommits ? '✅' : '❌'}  ·  **Releases:** ${trackReleases ? '✅' : '❌'}`
-                )
-                .setFooter({ text: 'Prophet  ·  GitHub Monitor  ·  Chequeo cada 15 minutos' });
+                    `> 📦 **Commits:** ${trackCommits ? '✅' : '❌'}  ·  **Releases:** ${trackReleases ? '✅' : '❌'}`,
+                footer: 'GitHub Monitor · Chequeo cada 15 minutos',
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }
@@ -78,24 +109,37 @@ module.exports = {
             const repo = interaction.options.getString('repo').trim();
             const removed = stmts.removeGithubSub(interaction.guild.id, repo);
             return interaction.editReply({
-                content: removed ? `✅ Dejé de monitorear \`${repo}\`.` : `❌ No encontré \`${repo}\` en la lista.`
+                embeds: [makeEmbed({
+                    title: removed ? 'Repositorio quitado' : 'No encontrado',
+                    description: removed ? `✅ Dejé de monitorear \`${repo}\`.` : `No encontré \`${repo}\` en la lista.`,
+                    tone: removed ? 'success' : 'warning',
+                    footer: 'GitHub Monitor',
+                })]
             });
         }
 
         if (sub === 'lista') {
             const subs = stmts.getGithubSubs(interaction.guild.id);
-            if (!subs.length) return interaction.editReply({ content: '> ℹ️ No hay repositorios configurados.' });
+            if (!subs.length) {
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Sin repositorios',
+                        description: 'No hay repositorios de GitHub configurados.',
+                        tone: 'info',
+                        footer: 'GitHub Monitor',
+                    })]
+                });
+            }
 
-            const embed = new EmbedBuilder()
-                .setColor(0x24292E)
-                .setAuthor({ name: '⚙️  Repositorios GitHub monitoreados' })
-                .setDescription(
-                    subs.map((s, i) =>
-                        `**${i + 1}.** \`${s.repo}\`  →  <#${s.discord_channel}>${s.role_ping ? `  ·  <@&${s.role_ping}>` : ''}\n` +
-                        `> ${s.track_commits ? '📦 Commits' : ''}${s.track_commits && s.track_releases ? '  ·  ' : ''}${s.track_releases ? '🚀 Releases' : ''}`
-                    ).join('\n\n')
-                )
-                .setFooter({ text: `${subs.length} repo${subs.length !== 1 ? 's' : ''}  ·  Chequeo cada 15 minutos` });
+            const embed = makeEmbed({
+                title: '⚙️ Repositorios GitHub monitoreados',
+                color: 0x24292E,
+                description: subs.map((s, i) =>
+                    `**${i + 1}.** \`${s.repo}\`  →  <#${s.discord_channel}>${s.role_ping ? `  ·  <@&${s.role_ping}>` : ''}\n` +
+                    `> ${s.track_commits ? '📦 Commits' : ''}${s.track_commits && s.track_releases ? '  ·  ' : ''}${s.track_releases ? '🚀 Releases' : ''}`
+                ).join('\n\n'),
+                footer: `${subs.length} repo${subs.length !== 1 ? 's' : ''} · Chequeo cada 15 minutos`,
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }

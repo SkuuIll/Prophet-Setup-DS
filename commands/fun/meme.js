@@ -3,10 +3,9 @@
 // Generador de memes con plantillas
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, StringSelectMenuBuilder, ActionRowBuilder } = require('discord.js');
+const { SlashCommandBuilder, AttachmentBuilder, MessageFlags } = require('discord.js');
 const Canvas = require('@napi-rs/canvas');
-const path = require('path');
-const fs = require('fs');
+const { makeEmbed } = require('../../utils/discordUI');
 
 const TEMPLATES = {
     'drake': {
@@ -101,38 +100,46 @@ module.exports = {
             const memeBuffer = await this.generateMeme(plantilla, textos, imagenUrl);
             const attachment = new AttachmentBuilder(memeBuffer, { name: 'meme.png' });
 
-            const embed = new EmbedBuilder()
-                .setTitle('😂 Meme Generado')
-                .setImage('attachment://meme.png')
-                .setColor(0xFF6B6B)
-                .setFooter({ text: `Plantilla: ${TEMPLATES[plantilla]?.name || plantilla}` });
+            const embed = makeEmbed({
+                title: '😂 Meme Generado',
+                description: `Plantilla **${TEMPLATES[plantilla]?.name || plantilla}** generada para ${interaction.user}.`,
+                image: 'attachment://meme.png',
+                color: 0xFF6B6B,
+                footer: `Plantilla: ${TEMPLATES[plantilla]?.name || plantilla}`,
+            });
 
             return interaction.editReply({ embeds: [embed], files: [attachment] });
 
         } catch (error) {
             console.error('Error generando meme:', error);
-            return interaction.editReply({ 
-                content: `❌ Error al generar el meme: Los detalles se registraron para el Staff.`, 
-                ephemeral: true 
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'Error generando meme',
+                    description: 'No pudimos generar el meme. Los detalles se registraron para el Staff.',
+                    tone: 'error',
+                    footer: 'Diversión · Memes',
+                })],
             });
         }
     },
 
     async mostrarPlantillas(interaction) {
-        const embed = new EmbedBuilder()
-            .setTitle('😂 Generador de Memes')
-            .setDescription('Selecciona una plantilla para crear tu meme')
-            .addFields(
+        const embed = makeEmbed({
+            title: '😂 Generador de Memes',
+            description: 'Seleccioná una plantilla para crear tu meme:',
+            color: 0xFF6B6B,
+            fields: [
                 { name: '🎯 Drake Hotline', value: '`/meme plantilla:drake texto1:rechaza texto2:acepta`', inline: false },
                 { name: '👀 Novio Distractivo', value: '`/meme plantilla:distracted texto1:novio texto2:novia texto3:nueva`', inline: false },
                 { name: '🧠 Brain Expand', value: '`/meme plantilla:brain-expand texto1:small texto2:medium texto3:big texto4:galaxy`', inline: false },
                 { name: '💭 Change My Mind', value: '`/meme plantilla:change-my-mind texto1:tu opinion`', inline: false },
                 { name: '✏️ Personalizado', value: '`/meme plantilla:custom imagen:URL texto1:arriba texto2:abajo`', inline: false }
-            )
-            .setColor(0xFF6B6B)
-            .setTimestamp();
+            ],
+            footer: 'Diversión · Memes',
+            timestamp: true,
+        });
 
-        return interaction.reply({ embeds: [embed], ephemeral: true });
+        return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     },
 
     async generateMeme(template, textos, imagenUrl) {

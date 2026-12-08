@@ -1,5 +1,5 @@
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const config = require('../../config');
+const { SlashCommandBuilder } = require('discord.js');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -19,14 +19,15 @@ module.exports = {
             mentions: [] // {from, channel, timestamp, preview}
         });
 
-        const embed = new EmbedBuilder()
-            .setColor(config.COLORES.WARN || 0xFFB74D)
-            .setDescription(
-                `> 💤 **${interaction.user.username}** ahora está AFK\n` +
+        const embed = makeEmbed({
+            title: `💤 ${interaction.user.username} ahora está AFK`,
+            iconURL: interaction.user.displayAvatarURL(),
+            tone: 'warning',
+            description:
                 `> **Motivo:** ${reason}\n\n` +
-                `> *Te avisaré cuando alguien te mencione mientras estás ausente.*`
-            )
-            .setFooter({ text: 'Enviá un mensaje en cualquier canal para salir del modo AFK' });
+                `> *Te avisaré cuando alguien te mencione mientras estás ausente.*`,
+            footer: 'Enviá un mensaje en cualquier canal para salir del modo AFK',
+        });
 
         await interaction.reply({ embeds: [embed] });
 

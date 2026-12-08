@@ -1,6 +1,6 @@
 // ═══ COMANDO: /definir ═══
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const config = require('../../config');
+const { SlashCommandBuilder } = require('discord.js');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -51,14 +51,13 @@ module.exports = {
                     .join('\n');
 
                 return interaction.editReply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(config.COLORES.INFO || 0x42A5F5)
-                        .setAuthor({ name: `📖  Definición · ${lang.flag} ${lang.name}` })
-                        .setTitle(`"${palabra}"`)
-                        .setDescription(desc || '> Sin definición encontrada.')
-                        .setFooter({ text: 'Fuente: Wikcionario  ·  Prophet Bot' })
-                        .setTimestamp()
-                    ]
+                    embeds: [makeEmbed({
+                        title: `📖 Definición · "${palabra}"`,
+                        tone: 'info',
+                        description: desc || '> Sin definición encontrada.',
+                        footer: `Fuente: Wikcionario (${lang.flag} ${lang.name})`,
+                        timestamp: true,
+                    })]
                 });
             }
 
@@ -92,27 +91,25 @@ module.exports = {
             }
 
             await interaction.editReply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.INFO || 0x42A5F5)
-                    .setAuthor({ name: `📖  Definición · ${lang.flag} ${lang.name}` })
-                    .setTitle(`"${entry.word}"${phonetic ? ` — *${phonetic}*` : ''}`)
-                    .setDescription(desc.trim() || '> Sin definición encontrada.')
-                    .setFooter({ text: 'Fuente: Free Dictionary API  ·  Prophet Bot' })
-                    .setTimestamp()
-                ]
+                embeds: [makeEmbed({
+                    title: `📖 "${entry.word}"${phonetic ? ` — *${phonetic}*` : ''}`,
+                    tone: 'info',
+                    description: desc.trim() || '> Sin definición encontrada.',
+                    footer: `Fuente: Free Dictionary API (${lang.flag} ${lang.name})`,
+                    timestamp: true,
+                })]
             });
 
-        } catch (err) {
+        } catch {
             await interaction.editReply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.WARN || 0xFFB74D)
-                    .setAuthor({ name: '📖  Definición · Sin resultados' })
-                    .setDescription(
+                embeds: [makeEmbed({
+                    title: '📖 Definición · Sin resultados',
+                    tone: 'warning',
+                    description:
                         `> ❌ No encontré definición para **"${palabra}"** en ${lang.flag} ${lang.name}.\n\n` +
-                        `> 💡 Verificá la ortografía o probá en otro idioma.`
-                    )
-                    .setFooter({ text: 'Prophet Bot  ·  /definir <palabra> [idioma]' })
-                ]
+                        `> 💡 Verificá la ortografía o probá en otro idioma.`,
+                    footer: '/definir <palabra> [idioma]',
+                })]
             });
         }
     }

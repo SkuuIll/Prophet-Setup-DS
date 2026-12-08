@@ -3,8 +3,9 @@
 //  Estadísticas de VALORANT
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const riot = require('../../modules/riotIntegration');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -38,10 +39,11 @@ module.exports = {
         const apiKey = process.env.RIOT_API_KEY;
 
         if (!apiKey) {
-            return interaction.reply({ 
-                content: '❌ La integración de Riot Games no está configurada.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Riot Games no disponible',
+                description: 'La integración de Riot Games no está configurada en este servidor.',
+                tone: 'warning',
+            }));
         }
 
         switch (subcommand) {
@@ -73,15 +75,23 @@ async function handleVincular(interaction, apiKey) {
     );
 
     if (!result.success) {
-        return interaction.editReply({ content: `❌ ${result.error}` });
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'No se pudo vincular VALORANT',
+                description: result.error,
+                tone: 'error',
+                footer: 'Gaming · VALORANT',
+            })],
+        });
     }
 
-    const embed = new EmbedBuilder()
-        .setColor(0xFF4655)
-        .setTitle(' VALORANT vinculado')
-        .setDescription(`Tu cuenta **${result.gameName}#${result.tagLine}** fue vinculada correctamente.`)
-        .addFields({ name: 'Región', value: region.toUpperCase(), inline: true })
-        .setFooter({ text: 'Usa /valorant stats para ver tu ranking' });
+    const embed = makeEmbed({
+        title: 'VALORANT vinculado',
+        description: `Tu cuenta **${result.gameName}#${result.tagLine}** fue vinculada correctamente.`,
+        color: 0xFF4655,
+        fields: [{ name: 'Región', value: region.toUpperCase(), inline: true }],
+        footer: 'Usá /valorant stats para ver tu ranking',
+    });
 
     return interaction.editReply({ embeds: [embed] });
 }
@@ -96,12 +106,20 @@ async function handleStats(interaction, apiKey) {
         // Buscar por nombre#tag
         const [name, tag] = jugadorInput.split('#');
         if (!name || !tag) {
-            return interaction.reply({ content: '❌ Formato inválido. Usa: Nombre#Tag', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Formato inválido',
+                description: 'Indicá el jugador con el formato **Nombre#Tag**.',
+                tone: 'warning',
+            }));
         }
 
         const riotAccount = await riot.getAccountByRiotId(name, tag, apiKey);
         if (riotAccount.error) {
-            return interaction.reply({ content: `❌ ${riotAccount.error}`, ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Jugador no encontrado',
+                description: riotAccount.error,
+                tone: 'error',
+            }));
         }
 
         account = {
@@ -116,12 +134,13 @@ async function handleStats(interaction, apiKey) {
         account = riot.getLinkedAccount(userId, interaction.guildId, 'valorant');
 
         if (!account) {
-            return interaction.reply({ 
-                content: discordUser 
-                    ? `❌ ${discordUser.username} no tiene una cuenta de VALORANT vinculada.`
-                    : '❌ No tienes una cuenta de VALORANT vinculada. Usa `/valorant vincular` primero.',
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Cuenta sin vincular',
+                description: discordUser
+                    ? `${discordUser.username} no tiene una cuenta de VALORANT vinculada.`
+                    : 'No tenés una cuenta de VALORANT vinculada. Usá `/valorant vincular` primero.',
+                tone: 'warning',
+            }));
         }
     }
 
@@ -130,7 +149,14 @@ async function handleStats(interaction, apiKey) {
     const embed = await riot.generateValorantStatsEmbed(account, apiKey);
 
     if (embed.error) {
-        return interaction.editReply({ content: `❌ ${embed.error}` });
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'No pudimos cargar las estadísticas',
+                description: embed.error,
+                tone: 'error',
+                footer: 'Gaming · VALORANT',
+            })],
+        });
     }
 
     return interaction.editReply({ embeds: [embed] });
@@ -140,8 +166,15 @@ async function handleDesvincular(interaction) {
     const deleted = riot.unlinkRiotAccount(interaction.user.id, interaction.guildId, 'valorant');
 
     if (deleted) {
-        return interaction.reply({ content: '✅ Tu cuenta de VALORANT fue desvinculada.', ephemeral: true });
-    } else {
-        return interaction.reply({ content: '❌ No tenías una cuenta de VALORANT vinculada.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Cuenta desvinculada',
+            description: 'Tu cuenta de VALORANT fue desvinculada correctamente.',
+            tone: 'success',
+        }));
     }
+    return interaction.reply(notice({
+        title: 'Sin cuenta vinculada',
+        description: 'No tenías una cuenta de VALORANT vinculada.',
+        tone: 'info',
+    }));
 }

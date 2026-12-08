@@ -1,4 +1,4 @@
-const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require('discord.js');
 const {
     joinVoiceChannel,
     createAudioPlayer,
@@ -7,7 +7,7 @@ const {
     entersState,
     VoiceConnectionStatus
 } = require('@discordjs/voice');
-const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 /**
  * Obtener URL de TTS de Google en español latino/argentino
@@ -32,23 +32,25 @@ module.exports = {
 
         const voiceChannel = interaction.member.voice?.channel;
         if (!voiceChannel) {
-            return interaction.reply({
-                content: `❌ **Tenés que estar en un canal de voz** para que el bot entre a decir tu confesión.`,
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Canal de voz requerido',
+                description: 'Tenés que estar conectado en un canal de voz para que el bot diga tu confesión.',
+                tone: 'warning',
+            }));
         }
 
         // Permisos del bot para unirse al canal de voz
         const botMember = interaction.guild.members.me;
         const perms = voiceChannel.permissionsFor(botMember);
         if (!perms.has(PermissionFlagsBits.Connect) || !perms.has(PermissionFlagsBits.Speak)) {
-            return interaction.reply({
-                content: `❌ No tengo permisos para conectarme y hablar en el canal <#${voiceChannel.id}>.`,
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: 'Permisos insuficientes',
+                description: `No tengo permisos para conectarme y hablar en <#${voiceChannel.id}>.`,
+                tone: 'error',
+            }));
         }
 
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         try {
             console.log(`[Confesión] Conectando a canal "${voiceChannel.name}" para hablar.`);
@@ -97,18 +99,24 @@ module.exports = {
                 } catch (_) {}
             });
 
-            const embed = new EmbedBuilder()
-                .setColor(0x9C27B0) // Violeta para confesiones
-                .setTitle('🕵️ ¡Confesión Anónima Entregada!')
-                .setDescription(`> 🔊 El bot entró a **<#${voiceChannel.id}>** y dijo tu mensaje.`)
-                .setFooter({ text: 'Nadie más sabe que fuiste vos 👀' })
-                .setTimestamp();
+            const embed = makeEmbed({
+                title: '🕵️ ¡Confesión anónima entregada!',
+                tone: 'primary',
+                description: `🔊 El bot entró a <#${voiceChannel.id}> y reprodujo tu mensaje.`,
+                footer: 'Confesiones · Nadie más sabe que fuiste vos',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed] });
         } catch (err) {
             console.error('[Confesión] Error ejecutando comando:', err);
             return interaction.editReply({
-                content: `❌ Ocurrió un error al intentar conectarse a la sala de voz: Los detalles se registraron para el Staff.`
+                embeds: [makeEmbed({
+                    title: 'Error en voz',
+                    description: 'Ocurrió un error al intentar conectarse a la sala de voz. Los detalles se registraron para el Staff.',
+                    tone: 'error',
+                    footer: 'Confesiones',
+                })],
             });
         }
     }

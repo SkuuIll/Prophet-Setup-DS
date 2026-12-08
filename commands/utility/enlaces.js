@@ -3,11 +3,12 @@
 // Acortador de URLs + QR automático
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, AttachmentBuilder } = require('discord.js');
+const { SlashCommandBuilder, AttachmentBuilder, MessageFlags } = require('discord.js');
 const axios = require('axios');
 const dns = require('dns').promises;
 const net = require('net');
 const QRCode = require('qrcode');
+const { makeEmbed } = require('../../utils/discordUI');
 
 const REQUEST_TIMEOUT_MS = 5000;
 const MAX_REDIRECTS = 5;
@@ -79,35 +80,42 @@ module.exports = {
             }
 
             const shortUrl = response.data.shorturl;
-            const embed = new EmbedBuilder()
-                .setTitle('✂️ URL Acortada')
-                .addFields(
-                    { name: '📌 Original', value: `\`${truncate(validatedUrl.toString(), 100)}\``, inline: false },
-                    { name: '🔗 Acortada', value: `**${shortUrl}**`, inline: false }
-                )
-                .setColor(0x4CAF50)
-                .setTimestamp();
-
             const qrBuffer = await QRCode.toBuffer(shortUrl, {
                 width: 200,
                 margin: 2,
                 color: { dark: '#000000', light: '#ffffff' }
             });
             const attachment = new AttachmentBuilder(qrBuffer, { name: 'qr.png' });
-            embed.setImage('attachment://qr.png');
+            const embed = makeEmbed({
+                title: '✂️ URL Acortada',
+                description: 'Enlace acortado listo para compartir.',
+                tone: 'success',
+                fields: [
+                    { name: '📌 Original', value: `\`${truncate(validatedUrl.toString(), 100)}\``, inline: false },
+                    { name: '🔗 Acortada', value: `**${shortUrl}**`, inline: false }
+                ],
+                image: 'attachment://qr.png',
+                footer: 'Enlaces · Acortador',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed], files: [attachment] });
         } catch (error) {
             console.error('Error acortando URL:', error);
             return interaction.editReply({
-                content: `❌ Error al acortar la URL: ${error.message}`,
-                ephemeral: true
+                embeds: [makeEmbed({
+                    title: 'No se pudo acortar la URL',
+                    description: error.message || 'Verificá que la URL sea pública y válida.',
+                    tone: 'error',
+                    footer: 'Enlaces',
+                })],
             });
         }
     },
 
     async generarQR(interaction) {
-        await interaction.deferReply({ ephemeral: interaction.options.getBoolean('ocultar') ?? false });
+        const hidden = interaction.options.getBoolean('ocultar') ?? false;
+        await interaction.deferReply({ flags: hidden ? MessageFlags.Ephemeral : undefined });
 
         const contenido = interaction.options.getString('contenido');
 
@@ -119,20 +127,26 @@ module.exports = {
             });
 
             const attachment = new AttachmentBuilder(qrBuffer, { name: 'qrcode.png' });
-            const embed = new EmbedBuilder()
-                .setTitle('📱 Código QR Generado')
-                .setDescription('Escaneá el código para acceder al contenido')
-                .addFields({ name: '📝 Contenido', value: `\`${truncate(contenido, 50)}\``, inline: false })
-                .setImage('attachment://qrcode.png')
-                .setColor(0x9C27B0)
-                .setTimestamp();
+            const embed = makeEmbed({
+                title: '📱 Código QR Generado',
+                description: 'Escaneá el código para acceder al contenido.',
+                tone: 'primary',
+                fields: [{ name: '📝 Contenido', value: `\`${truncate(contenido, 50)}\``, inline: false }],
+                image: 'attachment://qrcode.png',
+                footer: 'Enlaces · QR',
+                timestamp: true,
+            });
 
             return interaction.editReply({ embeds: [embed], files: [attachment] });
         } catch (error) {
             console.error('Error generando QR:', error);
             return interaction.editReply({
-                content: `❌ Error al generar el QR: ${error.message}`,
-                ephemeral: true
+                embeds: [makeEmbed({
+                    title: 'No se pudo generar el QR',
+                    description: 'Ocurrió un error generando el código QR. Intentá con un texto más corto.',
+                    tone: 'error',
+                    footer: 'Enlaces',
+                })],
             });
         }
     },
@@ -144,30 +158,39 @@ module.exports = {
 
         try {
             const { originalUrl, finalUrl, redirectChain } = await expandUrlSafely(rawUrl);
-            const embed = new EmbedBuilder()
-                .setTitle('🔍 URL Expandida')
-                .addFields(
-                    { name: '📌 Original', value: `\`${truncate(originalUrl, 250)}\``, inline: false },
-                    { name: '🎯 Destino Final', value: `\`${truncate(finalUrl, 250)}\``, inline: false },
-                    { name: '🔄 Redirecciones', value: `${redirectChain}`, inline: true }
-                )
-                .setColor(0x2196F3)
-                .setTimestamp();
+            const fields = [
+                { name: '📌 Original', value: `\`${truncate(originalUrl, 250)}\``, inline: false },
+                { name: '🎯 Destino Final', value: `\`${truncate(finalUrl, 250)}\``, inline: false },
+                { name: '🔄 Redirecciones', value: `${redirectChain}`, inline: true }
+            ];
 
             if (originalUrl !== finalUrl) {
-                embed.addFields({
+                fields.push({
                     name: '⚠️ Advertencia',
                     value: 'Esta URL redirige a un destino diferente. Verificá que sea seguro antes de abrirla.',
                     inline: false
                 });
             }
 
+            const embed = makeEmbed({
+                title: '🔍 URL Expandida',
+                description: 'Resultado de inspección de redirecciones.',
+                tone: 'info',
+                fields,
+                footer: 'Enlaces · Inspector',
+                timestamp: true,
+            });
+
             return interaction.editReply({ embeds: [embed] });
         } catch (error) {
             console.error('Error expandiendo URL:', error);
             return interaction.editReply({
-                content: `❌ Error al expandir la URL: ${error.message}`,
-                ephemeral: true
+                embeds: [makeEmbed({
+                    title: 'No se pudo expandir la URL',
+                    description: error.message || 'Verificá que la URL sea pública y accesible.',
+                    tone: 'error',
+                    footer: 'Enlaces',
+                })],
             });
         }
     }

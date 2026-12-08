@@ -1,6 +1,7 @@
 // ═══ COMANDO: /setup-roles ═══
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const config = require('../../config');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -9,14 +10,15 @@ module.exports = {
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
     async execute(interaction) {
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-        const embed = new EmbedBuilder()
-            .setColor(config.COLORES.PRINCIPAL || 0xBB86FC)
-            .setTitle('🎮 Selecciona tu Juego')
-            .setDescription('¡Nuestros roles gratuitos son PUBG y CS! ¿Cuál de los dos vas a jugar en nuestra comunidad?\n\nSelecciona una o ambas opciones en el menú de abajo.')
-            .setImage(config.ASSETS.BANNER)
-            .setFooter({ text: 'Prophet Gaming · Auto-Roles' });
+        const embed = makeEmbed({
+            title: '🎮 Seleccioná tu Juego',
+            description: '¡Nuestros roles gratuitos son PUBG y CS! ¿Cuál de los dos vas a jugar en nuestra comunidad?\n\nSeleccioná una o ambas opciones en el menú de abajo.',
+            tone: 'primary',
+            image: config.ASSETS.BANNER,
+            footer: 'Auto-Roles',
+        });
 
         const options = [
             { label: 'PUBG Battlegrounds', description: 'Rol gratuito de PUBG', value: 'role_pubg', emoji: '🪂' },
@@ -34,6 +36,13 @@ module.exports = {
 
         await interaction.channel.send({ embeds: [embed], components: [row] });
 
-        await interaction.editReply({ content: '✅ Panel de auto-roles creado correctamente en este canal.' });
+        await interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'Panel publicado',
+                description: '✅ Panel de auto-roles creado correctamente en este canal.',
+                tone: 'success',
+                footer: 'Auto-Roles',
+            })]
+        });
     }
 };

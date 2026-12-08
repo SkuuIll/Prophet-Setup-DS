@@ -3,8 +3,9 @@
 //  Gestión de eventos y calendario
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits, ChannelType } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require('discord.js');
 const calendar = require('../../modules/calendarIntegration');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -131,6 +132,13 @@ function parseDuration(durationStr) {
 }
 
 async function handleCrear(interaction) {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageEvents)) {
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Necesitás el permiso **Gestionar Eventos** para crear eventos.',
+            tone: 'error',
+        }));
+    }
     const titulo = interaction.options.getString('titulo');
     const fechaStr = interaction.options.getString('fecha');
     const descripcion = interaction.options.getString('descripcion');
@@ -144,10 +152,11 @@ async function handleCrear(interaction) {
     const startTime = parseDate(fechaStr);
 
     if (!startTime) {
-        return interaction.reply({ 
-            content: '❌ Formato de fecha inválido. Usa: DD/MM/YYYY HH:MM (ej: 25/12/2024 18:00)', 
-            ephemeral: true 
-        });
+        return interaction.reply(notice({
+            title: 'Fecha inválida',
+            description: 'Usá el formato `DD/MM/YYYY HH:MM` (ejemplo: `25/12/2026 18:00`).',
+            tone: 'warning',
+        }));
     }
 
     let endTime = null;
@@ -192,10 +201,9 @@ async function handleCrear(interaction) {
         await calendar.createDiscordEvent(interaction.guild, event);
     }
 
-    return interaction.reply({ 
-        content: '📅 **Evento creado correctamente!**',
-        embeds: [embed], 
-        components: [row] 
+    return interaction.reply({
+        embeds: [embed],
+        components: [row]
     });
 }
 
@@ -204,7 +212,11 @@ async function handleVer(interaction) {
     const event = calendar.getEvent(id);
 
     if (!event || event.guild_id !== interaction.guildId) {
-        return interaction.reply({ content: '❌ Evento no encontrado.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Evento no encontrado',
+            description: 'No encontré ningún evento con ese ID en este servidor.',
+            tone: 'warning',
+        }));
     }
 
     const embed = calendar.generateEventEmbed(event);
@@ -231,10 +243,10 @@ async function handleLista(interaction) {
     const tipo = interaction.options.getString('tipo');
     const limite = interaction.options.getInteger('limite') || 10;
 
-    const events = calendar.listEvents(interaction.guildId, { 
-        upcoming: true, 
-        type: tipo, 
-        limit: limite 
+    const events = calendar.listEvents(interaction.guildId, {
+        upcoming: true,
+        type: tipo,
+        limit: limite
     });
 
     const embed = calendar.generateEventListEmbed(events);
@@ -249,15 +261,20 @@ async function handleUnirse(interaction) {
     const event = calendar.getEvent(id);
 
     if (!event || event.guild_id !== interaction.guildId) {
-        return interaction.reply({ content: '❌ Evento no encontrado.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Evento no encontrado',
+            description: 'No encontré ningún evento con ese ID en este servidor.',
+            tone: 'warning',
+        }));
     }
 
     calendar.addParticipant(id, interaction.user.id, estado);
 
-    return interaction.reply({ 
-        content: `✅ Te uniste al evento **${event.title}** como ${estado === 'going' ? '✅ asistente' : '⭐ interesado'}.`,
-        ephemeral: true 
-    });
+    return interaction.reply(notice({
+        title: 'Participación registrada',
+        description: `Te uniste al evento **${event.title}** como ${estado === 'going' ? '✅ asistente' : '⭐ interesado'}.`,
+        tone: 'success',
+    }));
 }
 
 async function handleSalirse(interaction) {
@@ -266,18 +283,31 @@ async function handleSalirse(interaction) {
     const event = calendar.getEvent(id);
 
     if (!event || event.guild_id !== interaction.guildId) {
-        return interaction.reply({ content: '❌ Evento no encontrado.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Evento no encontrado',
+            description: 'No encontré ningún evento con ese ID en este servidor.',
+            tone: 'warning',
+        }));
     }
 
     calendar.removeParticipant(id, interaction.user.id);
 
-    return interaction.reply({ 
-        content: `✅ Saliste del evento **${event.title}**.`,
-        ephemeral: true 
-    });
+    return interaction.reply(notice({
+        title: 'Participación cancelada',
+        description: `Saliste del evento **${event.title}**.`,
+        tone: 'info',
+    }));
 }
 
 async function handleEditar(interaction) {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageEvents)) {
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Necesitás el permiso **Gestionar Eventos** para editar eventos.',
+            tone: 'error',
+        }));
+    }
+
     const id = interaction.options.getInteger('id');
     const titulo = interaction.options.getString('titulo');
     const descripcion = interaction.options.getString('descripcion');
@@ -290,10 +320,11 @@ async function handleEditar(interaction) {
     if (fechaStr) {
         const startTime = parseDate(fechaStr);
         if (!startTime) {
-            return interaction.reply({ 
-                content: '❌ Formato de fecha inválido.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Fecha inválida',
+                description: 'Usá el formato `DD/MM/YYYY HH:MM`.',
+                tone: 'warning',
+            }));
         }
         updates.startTime = startTime;
     }
@@ -302,46 +333,82 @@ async function handleEditar(interaction) {
     const event = calendar.updateEvent(id, updates, interaction.guildId);
 
     if (!event) {
-        return interaction.reply({ content: '❌ Evento no encontrado.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Evento no encontrado',
+            description: 'No encontré ese evento en este servidor.',
+            tone: 'warning',
+        }));
     }
 
     const embed = calendar.generateEventEmbed(event);
 
-    return interaction.reply({ 
-        content: '✅ Evento actualizado.',
-        embeds: [embed] 
-    });
+    return interaction.reply({ embeds: [embed] });
 }
 
 async function handleEliminar(interaction) {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageEvents)) {
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Necesitás el permiso **Gestionar Eventos** para eliminar eventos.',
+            tone: 'error',
+        }));
+    }
+
     const id = interaction.options.getInteger('id');
 
     const deleted = calendar.deleteEvent(id, interaction.guildId);
 
     if (deleted) {
-        return interaction.reply({ content: '✅ Evento eliminado correctamente.' });
-    } else {
-        return interaction.reply({ content: '❌ Evento no encontrado.', ephemeral: true });
+        return interaction.reply({
+            embeds: [makeEmbed({
+                title: 'Evento eliminado',
+                description: `El evento **#${id}** fue eliminado correctamente.`,
+                tone: 'success',
+                footer: 'Eventos',
+            })],
+        });
     }
+    return interaction.reply(notice({
+        title: 'Evento no encontrado',
+        description: 'No encontré ningún evento con ese ID en este servidor.',
+        tone: 'warning',
+    }));
 }
 
 async function handleSincronizar(interaction) {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageEvents)) {
+        return interaction.reply(notice({
+            title: 'Permisos insuficientes',
+            description: 'Necesitás el permiso **Gestionar Eventos** para sincronizar eventos.',
+            tone: 'error',
+        }));
+    }
+
     const canal = interaction.options.getChannel('canal');
 
     await interaction.deferReply();
 
     const result = await calendar.syncWithDiscordEvents(
-        interaction.guild, 
+        interaction.guild,
         canal?.id
     );
 
     if (result.success) {
-        return interaction.editReply({ 
-            content: `✅ Sincronización completada. ${result.synced} eventos importados.` 
-        });
-    } else {
-        return interaction.editReply({ 
-            content: `❌ Error: ${result.error}` 
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'Sincronización completada',
+                description: `Se importaron **${result.synced}** eventos desde Discord Scheduled Events.`,
+                tone: 'success',
+                footer: 'Eventos',
+            })],
         });
     }
+    return interaction.editReply({
+        embeds: [makeEmbed({
+            title: 'Error de sincronización',
+            description: result.error || 'No se pudieron sincronizar los eventos.',
+            tone: 'error',
+            footer: 'Eventos',
+        })],
+    });
 }

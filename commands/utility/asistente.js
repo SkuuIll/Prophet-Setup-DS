@@ -3,8 +3,9 @@
 //  Asistente contextual de comunidad
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-const { askCommunityAssistant, getSuggestedResponses, detectIntent } = require('../../modules/communityAssistant');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { askCommunityAssistant, getSuggestedResponses } = require('../../modules/communityAssistant');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -30,21 +31,25 @@ module.exports = {
 
         if (!result.success) {
             return interaction.editReply({
-                content: `❌ Error: ${result.error || 'No pude procesar tu pregunta.'}`
+                embeds: [makeEmbed({
+                    title: 'Asistente no disponible',
+                    description: result.error || 'No pude procesar tu pregunta en este momento.',
+                    tone: 'error',
+                    footer: 'Asistente IA',
+                })],
             });
         }
 
         const intent = result.intent;
         const suggestions = getSuggestedResponses(intent);
 
-        const embed = new EmbedBuilder()
-            .setColor(0x2196F3)
-            .setAuthor({
-                name: '🤖 Asistente de Prophet',
-                iconURL: interaction.client.user.displayAvatarURL()
-            })
-            .setDescription(result.response)
-            .setFooter({ text: 'Usa /help para más información · Asistente IA' });
+        const embed = makeEmbed({
+            title: '🤖 Asistente de Prophet',
+            iconURL: interaction.client.user.displayAvatarURL(),
+            tone: 'info',
+            description: result.response,
+            footer: 'Usá /ayuda para más información · Asistente IA',
+        });
 
         // Botones de sugerencias rápidas
         const components = [];
@@ -89,14 +94,13 @@ async function handleAssistantButton(interaction) {
 
     const response = quickResponses[suggestion] || `Para "${suggestion}", usa /help o /asistente con tu pregunta específica.`;
 
-    const embed = new EmbedBuilder()
-        .setColor(0x2196F3)
-        .setAuthor({
-            name: '🤖 Asistente de Prophet',
-            iconURL: interaction.client.user.displayAvatarURL()
-        })
-        .setDescription(response)
-        .setFooter({ text: 'Asistente IA' });
+    const embed = makeEmbed({
+        title: '🤖 Asistente de Prophet',
+        iconURL: interaction.client.user.displayAvatarURL(),
+        tone: 'info',
+        description: response,
+        footer: 'Asistente IA',
+    });
 
     await interaction.update({ embeds: [embed], components: [] });
 }

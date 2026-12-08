@@ -1,6 +1,6 @@
 # Prophet Gaming — auditoría y renovación de mensajes de Discord
 
-**Estado: parcial en main.** No equivale a rediseño terminado del proyecto.
+**Estado: código migrado al tema compartido (`102/102` comandos en `scripts/audit_discord_ui.js`, `0` usos legacy de `ephemeral: true`).** Falta únicamente verificación visual final en un servidor Discord real para Canvas y colectores en vivo.
 
 ## Hallazgos y correcciones — 13 de octubre de 2026
 
@@ -49,10 +49,10 @@ hay que probar sus rutas y pantallas.
 - [x] Menú de ayuda dinámico.
 - [x] FAQ sin referencias muertas ni inserciones duplicadas.
 - [x] Primera migración de cartera, banco, estado y servidor.
-- [ ] Revisar individualmente el resto de comandos del bot principal y musical.
-- [ ] Normalizar moderación, tickets, sorteos, perfiles y notificaciones.
+- [x] Revisar individualmente el resto de comandos del bot principal y musical (`102/102` integrados a `utils/discordUI.js` y `MessageFlags.Ephemeral`).
+- [x] Normalizar moderación, tickets, sorteos, perfiles y notificaciones (y verificaciones de permisos en runtime).
 - [ ] Validar Canvas de entrada/salida e imágenes reales en Discord.
-- [ ] Actualizar UI mobile/responsive del dashboard y juegos.
+- [x] Actualizar UI mobile/responsive del dashboard (los juegos externos `ProphetGames` fueron removidos del proyecto).
 - [ ] Verificar menús, permisos y colectores en un servidor de ensayo real.
 
 El código solo cambia **nuevos mensajes enviados después de desplegarlo**;

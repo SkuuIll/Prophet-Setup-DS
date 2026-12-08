@@ -1,8 +1,8 @@
 // ═══ COMANDO: /actividad — Dashboard de actividad del servidor ═══
 
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const { stmts } = require('../../database');
-const config = require('../../config');
+const { makeEmbed } = require('../../utils/discordUI');
 
 const ANALYTICS_WINDOW_DAYS = 7;
 
@@ -58,23 +58,25 @@ module.exports = {
         const voiceNow = interaction.guild.members.cache.filter(member => member.voice.channelId && !member.user.bot).size;
         const onlineNow = interaction.guild.members.cache.filter(member => ['online', 'idle', 'dnd'].includes(member.presence?.status)).size;
 
-        const embed = new EmbedBuilder()
-            .setColor(config.COLORES.PRINCIPAL)
-            .setAuthor({ name: '📊  Dashboard de Actividad  ·  Prophet Gaming', iconURL: interaction.guild.iconURL() })
-            .setThumbnail(interaction.guild.iconURL({ size: 256 }))
-            .addFields(
+        const embed = makeEmbed({
+            title: '📊 Dashboard de Actividad · Prophet Gaming',
+            iconURL: interaction.guild.iconURL(),
+            thumbnail: interaction.guild.iconURL({ size: 256 }),
+            tone: 'primary',
+            description: `Resumen en vivo y métricas de los últimos **${ANALYTICS_WINDOW_DAYS}** días.`,
+            fields: [
                 {
                     name: '💬 Comunicación',
                     value:
-                        `> 📨 Mensajes: **${mensajesTotales.toLocaleString()}**\n` +
-                        `> 🤖 Respuestas IA: **${aiReplies.toLocaleString()}**\n` +
-                        `> ⬆️ Level ups: **${levelUps.toLocaleString()}**`,
+                        `> 📨 Mensajes: **${mensajesTotales.toLocaleString('es-AR')}**\n` +
+                        `> 🤖 Respuestas IA: **${aiReplies.toLocaleString('es-AR')}**\n` +
+                        `> ⬆️ Level ups: **${levelUps.toLocaleString('es-AR')}**`,
                     inline: true
                 },
                 {
                     name: '🎙️ Voz',
                     value:
-                        `> 📥 Joins: **${voiceJoins.toLocaleString()}**\n` +
+                        `> 📥 Joins: **${voiceJoins.toLocaleString('es-AR')}**\n` +
                         `> ⏱️ Tiempo total: **${formatVoiceMinutes(voiceMinutes)}**\n` +
                         `> 🎤 En voz ahora: **${voiceNow}**`,
                     inline: true
@@ -82,17 +84,17 @@ module.exports = {
                 {
                     name: '👥 Comunidad',
                     value:
-                        `> 📈 Nuevos: **${memberJoins.toLocaleString()}**\n` +
-                        `> 📉 Salieron: **${memberLeaves.toLocaleString()}**\n` +
+                        `> 📈 Nuevos: **${memberJoins.toLocaleString('es-AR')}**\n` +
+                        `> 📉 Salieron: **${memberLeaves.toLocaleString('es-AR')}**\n` +
                         `> 🟢 Online ahora: **${onlineNow}**`,
                     inline: true
                 },
                 {
                     name: '🛡️ Moderación',
                     value:
-                        `> 🤖 AutoMod: **${automodActions.toLocaleString()}** acciones\n` +
-                        `> 🔊 Salas temp: **${tempChannels.toLocaleString()}** creadas\n` +
-                        `> ❌ Errores: **${errorEvents.toLocaleString()}**`,
+                        `> 🤖 AutoMod: **${automodActions.toLocaleString('es-AR')}** acciones\n` +
+                        `> 🔊 Salas temp: **${tempChannels.toLocaleString('es-AR')}** creadas\n` +
+                        `> ❌ Errores: **${errorEvents.toLocaleString('es-AR')}**`,
                     inline: true
                 },
                 {
@@ -103,9 +105,10 @@ module.exports = {
                         `> ⏱️ Uptime: **${formatUptime()}**`,
                     inline: true
                 }
-            )
-            .setFooter({ text: `${interaction.guild.name}  ·  Analytics últimos ${ANALYTICS_WINDOW_DAYS} días + estado en vivo` })
-            .setTimestamp();
+            ],
+            footer: `${interaction.guild.name} · Analytics últimos ${ANALYTICS_WINDOW_DAYS} días`,
+            timestamp: true,
+        });
 
         await interaction.editReply({ embeds: [embed] });
     }

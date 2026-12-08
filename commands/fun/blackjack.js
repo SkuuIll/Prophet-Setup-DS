@@ -1,6 +1,7 @@
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType } = require('discord.js');
 const { stmts } = require('../../database');
 const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 function createDeck() {
     const suits = ['♠️', '♥️', '♦️', '♣️'];
@@ -55,22 +56,25 @@ module.exports = {
 
         const eco = stmts.getEconomy(userId);
         if (eco.balance < bet) {
-            return interaction.reply({
-                embeds: [new EmbedBuilder()
-                    .setColor(config.COLORES.ERROR || 0xEF5350)
-                    .setAuthor({ name: '🃏  Blackjack · Fondos Insuficientes' })
-                    .setDescription(
-                        `> ❌ **No tenés suficiente saldo.**\n\n` +
-                        `> 💰 Apuesta: \`${config.ECONOMIA.CURRENCY} ${bet.toLocaleString()}\`\n` +
-                        `> 💵 Tu saldo: \`${config.ECONOMIA.CURRENCY} ${eco.balance.toLocaleString()}\``
-                    )
-                    .setFooter({ text: 'Usá /daily o /work para ganar más coins' })
-                ],
-                ephemeral: true
-            });
+            return interaction.reply(notice({
+                title: '🃏 Blackjack · Fondos insuficientes',
+                description:
+                    `No tenés suficiente saldo para esta apuesta.\n\n` +
+                    `> 💰 Apuesta: \`${config.ECONOMIA.CURRENCY} ${bet.toLocaleString('es-AR')}\`\n` +
+                    `> 💵 Tu saldo: \`${config.ECONOMIA.CURRENCY} ${eco.balance.toLocaleString('es-AR')}\``,
+                tone: 'error',
+                footer: 'Usá /daily o /work para ganar más coins',
+            }));
         }
 
-        stmts.removeMoney(userId, bet, 'balance');
+        const initialCharge = stmts.atomicModifyBalance(userId, -bet, 'blackjack', 'bet', `bet=${bet}`);
+        if (!initialCharge.success) {
+            return interaction.reply(notice({
+                title: 'Apuesta no procesada',
+                description: 'Saldo insuficiente para iniciar la partida.',
+                tone: 'error',
+            }));
+        }
 
         let deck = createDeck();
         let playerHand = [deck.pop(), deck.pop()];
@@ -116,12 +120,12 @@ module.exports = {
                     footer = `Apuesta: ${config.ECONOMIA.CURRENCY} ${bet.toLocaleString()}  ·  ¡Buena suerte!`;
             }
 
-            return new EmbedBuilder()
-                .setColor(color)
-                .setAuthor({ name: '🃏  Blackjack · Prophet Casino', iconURL: interaction.user.displayAvatarURL() })
-                .setTitle(status === 'playing' ? '🃏 En juego...' : null)
-                .setDescription(status !== 'playing' ? statusText : statusText)
-                .addFields(
+            return makeEmbed({
+                title: status === 'playing' ? '🃏 Blackjack · En juego...' : '🃏 Blackjack · Prophet Casino',
+                color,
+                iconURL: interaction.user.displayAvatarURL(),
+                description: statusText,
+                fields: [
                     {
                         name: `🎩 Crupier (${showDealer ? dealerSum : '?'})`,
                         value: dealerHandStr,
@@ -132,8 +136,9 @@ module.exports = {
                         value: formatHand(playerHand),
                         inline: false
                     }
-                )
-                .setFooter({ text: footer, iconURL: interaction.guild.iconURL() });
+                ],
+                footer,
+            });
         };
 
         const getButtons = (disable = false) => {
@@ -188,7 +193,14 @@ module.exports = {
                 }
             }
             else if (i.customId === 'double') {
-                stmts.removeMoney(userId, currentBet, 'balance');
+                const dbl = stmts.atomicModifyBalance(userId, -currentBet, 'blackjack', 'double', `bet=${currentBet}`);
+                if (!dbl.success) {
+                    return i.reply(notice({
+                        title: 'Fondos insuficientes',
+                        description: 'No tenés suficiente saldo para doblar la apuesta.',
+                        tone: 'error',
+                    }));
+                }
                 currentBet *= 2;
                 playerHand.push(deck.pop());
                 const sum = calculateHand(playerHand);
@@ -224,12 +236,12 @@ module.exports = {
                 // Tiempo agotado: devolver apuesta
                 stmts.addMoney(userId, currentBet, 'balance');
                 interaction.editReply({
-                    embeds: [new EmbedBuilder()
-                        .setColor(0x546E7A)
-                        .setAuthor({ name: '🃏  Blackjack · Tiempo agotado' })
-                        .setDescription(`> ⏰ Se acabó el tiempo — Tu apuesta de **${config.ECONOMIA.CURRENCY} ${currentBet.toLocaleString()}** fue devuelta.`)
-                        .setFooter({ text: 'Prophet Casino  ·  Tiempo límite: 90 segundos' })
-                    ],
+                    embeds: [makeEmbed({
+                        title: '🃏 Blackjack · Tiempo agotado',
+                        tone: 'warning',
+                        description: `> ⏰ Se acabó el tiempo — Tu apuesta de **${config.ECONOMIA.CURRENCY} ${currentBet.toLocaleString('es-AR')}** fue devuelta.`,
+                        footer: 'Casino Prophet · Tiempo límite: 90 segundos',
+                    })],
                     components: []
                 }).catch(() => { });
             }

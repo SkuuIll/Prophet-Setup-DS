@@ -1,8 +1,8 @@
 // ═══ COMANDO: /configurar-twitch ═══
 
-const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { stmts } = require('../../database');
-const config = require('../../config');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -27,7 +27,7 @@ module.exports = {
         ),
 
     async execute(interaction) {
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const sub = interaction.options.getSubcommand();
 
         if (sub === 'agregar') {
@@ -41,49 +41,68 @@ module.exports = {
             // Verificar duplicados
             const existentes = stmts.getTwitchSubs(interaction.guild.id);
             if (existentes.find(s => s.streamer === streamer)) {
-                return interaction.editReply({ content: `❌ **${streamer}** ya está siendo monitoreado.` });
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Ya configurado',
+                        description: `**${streamer}** ya está siendo monitoreado.`,
+                        tone: 'info',
+                        footer: 'Twitch Monitor',
+                    })]
+                });
             }
 
             stmts.addTwitchSub(interaction.guild.id, streamer, canal.id, rol?.id || null);
 
-            const embed = new EmbedBuilder()
-                .setColor(0x9146FF)
-                .setAuthor({ name: '📡  Twitch configurado' })
-                .setDescription(
+            const embed = makeEmbed({
+                title: '📡 Twitch configurado',
+                color: 0x9146FF,
+                description:
                     `> ✅ Notificaciones de **${streamer}** activadas\n` +
                     `> 📢 **Canal:** ${canal}\n` +
                     (rol ? `> 🔔 **Ping:** ${rol}\n` : '> 🔔 **Ping:** Sin mención\n') +
-                    `\n> ℹ️ Necesitás \`TWITCH_CLIENT_ID\` y \`TWITCH_CLIENT_SECRET\` en el \`.env\` para que funcione.`
-                )
-                .setFooter({ text: 'Prophet  ·  Twitch Monitor' });
+                    `\n> ℹ️ Necesitás \`TWITCH_CLIENT_ID\` y \`TWITCH_CLIENT_SECRET\` en el \`.env\` para que funcione.`,
+                footer: 'Twitch Monitor',
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }
 
         if (sub === 'quitar') {
             let streamer = interaction.options.getString('streamer').toLowerCase().trim();
-            // Extraer nombre de usuario si se pasó una URL completa
             streamer = streamer.replace(/^https?:\/\/www\.twitch\.tv\//, '').replace(/^https?:\/\/twitch\.tv\//, '').replace(/\/$/, '');
             const removed = stmts.removeTwitchSub(interaction.guild.id, streamer);
             return interaction.editReply({
-                content: removed ? `✅ Dejé de monitorear a **${streamer}**.` : `❌ No encontré a **${streamer}** en la lista.`
+                embeds: [makeEmbed({
+                    title: removed ? 'Streamer quitado' : 'No encontrado',
+                    description: removed ? `✅ Dejé de monitorear a **${streamer}**.` : `No encontré a **${streamer}** en la lista.`,
+                    tone: removed ? 'success' : 'warning',
+                    footer: 'Twitch Monitor',
+                })]
             });
         }
 
         if (sub === 'lista') {
             const subs = stmts.getTwitchSubs(interaction.guild.id);
-            if (!subs.length) return interaction.editReply({ content: '> ℹ️ No hay streamers configurados.' });
+            if (!subs.length) {
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Sin streamers',
+                        description: 'No hay streamers configurados.',
+                        tone: 'info',
+                        footer: 'Twitch Monitor',
+                    })]
+                });
+            }
 
-            const embed = new EmbedBuilder()
-                .setColor(0x9146FF)
-                .setAuthor({ name: '📡  Streamers monitoreados' })
-                .setDescription(
-                    subs.map((s, i) =>
-                        `**${i + 1}.** \`${s.streamer}\`  →  <#${s.channel_id}>${s.role_ping ? `  ·  <@&${s.role_ping}>` : ''}\n` +
-                        `> Estado: ${s.last_live ? '🔴 Live ahora' : '⚫ Offline'}`
-                    ).join('\n\n')
-                )
-                .setFooter({ text: `${subs.length} streamer${subs.length !== 1 ? 's' : ''}  ·  Chequeo cada 2 minutos` });
+            const embed = makeEmbed({
+                title: '📡 Streamers monitoreados',
+                color: 0x9146FF,
+                description: subs.map((s, i) =>
+                    `**${i + 1}.** \`${s.streamer}\`  →  <#${s.channel_id}>${s.role_ping ? `  ·  <@&${s.role_ping}>` : ''}\n` +
+                    `> Estado: ${s.last_live ? '🔴 Live ahora' : '⚫ Offline'}`
+                ).join('\n\n'),
+                footer: `${subs.length} streamer${subs.length !== 1 ? 's' : ''} · Chequeo cada 2 minutos`,
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }

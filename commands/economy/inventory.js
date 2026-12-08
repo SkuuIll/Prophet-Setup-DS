@@ -1,7 +1,8 @@
 // ═══ COMANDO: /inventory mejorado ═══
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const { stmts } = require('../../database');
 const config = require('../../config');
+const { makeEmbed, walletFields } = require('../../utils/discordUI');
 
 // Mapa completo de items con rareza y descripción
 const ITEMS = {
@@ -52,20 +53,11 @@ module.exports = {
         const cur = config.ECONOMIA?.CURRENCY || '💰';
         const tier = wealthTier(total);
 
-        const embed = new EmbedBuilder()
-            .setColor(config.COLORES.PRINCIPAL || 0xBB86FC)
-            .setAuthor({
-                name: `🎒  Inventario · ${target.username}`,
-                iconURL: target.displayAvatarURL()
-            })
-            .setThumbnail(target.displayAvatarURL({ size: 128 }))
-            .setTimestamp();
-
+        let description;
         if (inventory.length === 0) {
-            embed.setDescription(
+            description =
                 `> 📭 **Inventario vacío.**\n` +
-                `> ${esPropio ? 'Visitá `/shop` para comprar objetos.' : 'Este usuario no tiene objetos.'}`
-            );
+                `> ${esPropio ? 'Visitá `/shop` para comprar objetos.' : 'Este usuario no tiene objetos.'}`;
         } else {
             // Ordenar por rareza
             const sorted = [...inventory].sort((a, b) => {
@@ -75,17 +67,22 @@ module.exports = {
             });
 
             const itemLines = sorted.map(formatItem).join('\n\n');
-            embed.setDescription(`**🗃️ Objetos (${inventory.length} tipo${inventory.length !== 1 ? 's' : ''}):**\n\n${itemLines}`);
+            description = `**🗃️ Objetos (${inventory.length} tipo${inventory.length !== 1 ? 's' : ''}):**\n\n${itemLines}`;
         }
 
-        // Campos de economía
-        embed.addFields(
-            { name: '💵 Efectivo', value: `${cur} \`${economy.balance.toLocaleString()}\``, inline: true },
-            { name: '🏦 Banco', value: `${cur} \`${economy.bank.toLocaleString()}\``, inline: true },
-            { name: tier, value: `${cur} \`${total.toLocaleString()}\``, inline: true },
-        );
-
-        embed.setFooter({ text: `Prophet Economy  ·  ${inventory.length} tipo(s)  ·  /shop para comprar` });
+        const embed = makeEmbed({
+            title: `🎒 Inventario · ${target.username}`,
+            description,
+            tone: 'primary',
+            iconURL: target.displayAvatarURL(),
+            thumbnail: target.displayAvatarURL({ size: 128 }),
+            fields: [
+                ...walletFields(economy.balance, economy.bank, cur),
+                { name: 'Rango patrimonial', value: tier, inline: false },
+            ],
+            footer: `Economía · ${inventory.length} tipo(s) · /shop para comprar`,
+            timestamp: true,
+        });
 
         await interaction.reply({ embeds: [embed] });
     }

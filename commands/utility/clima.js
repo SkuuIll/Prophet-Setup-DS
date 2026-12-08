@@ -3,8 +3,9 @@
 // Info meteorológica con pronóstico extendido
 // ════════════════════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const axios = require('axios');
+const { makeEmbed } = require('../../utils/discordUI');
 
 const WEATHER_CODES = {
     0: { desc: 'Despejado', emoji: '☀️' },
@@ -68,9 +69,13 @@ module.exports = {
             });
 
             if (!geoRes.data.results || geoRes.data.results.length === 0) {
-                return interaction.editReply({ 
-                    content: `❌ No encontré la ciudad **"${ciudad}"**. Probá con otra búsqueda.`,
-                    ephemeral: true 
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Ciudad no encontrada',
+                        description: `No encontré la ciudad **"${ciudad}"**. Probá con otra búsqueda.`,
+                        tone: 'warning',
+                        footer: 'Clima',
+                    })],
                 });
             }
 
@@ -95,72 +100,75 @@ module.exports = {
             const tempUnit = unidad === 'fahrenheit' ? '°F' : '°C';
             const weatherInfo = WEATHER_CODES[current.weather_code] || { desc: 'Desconocido', emoji: '🌡️' };
 
-            // Embed principal
-            const embed = new EmbedBuilder()
-                .setTitle(`${weatherInfo.emoji} Clima en ${name}`)
-                .setDescription(`**${admin1 ? admin1 + ', ' : ''}${country}**`)
-                .setColor(0x4FC3F7)
-                .addFields(
-                    { 
-                        name: '🌡️ Temperatura', 
-                        value: `**${Math.round(current.temperature_2m)}${tempUnit}**\n(Sensación: ${Math.round(current.apparent_temperature)}${tempUnit})`, 
-                        inline: true 
-                    },
-                    { 
-                        name: '☁️ Condición', 
-                        value: `**${weatherInfo.desc}**`, 
-                        inline: true 
-                    },
-                    { 
-                        name: '💧 Humedad', 
-                        value: `**${current.relative_humidity_2m}%**`, 
-                        inline: true 
-                    },
-                    { 
-                        name: '💨 Viento', 
-                        value: `**${Math.round(current.wind_speed_10m)} km/h**\n${getWindDirection(current.wind_direction_10m)}`, 
-                        inline: true 
-                    },
-                    { 
-                        name: '🔵 Presión', 
-                        value: `**${Math.round(current.pressure_msl)} hPa**`, 
-                        inline: true 
-                    },
-                    { 
-                        name: '☀️ UV Index', 
-                        value: `**${current.uv_index || 'N/A'}** ${getUVLevel(current.uv_index)}`, 
-                        inline: true 
-                    }
-                )
-                .setFooter({ text: `Actualizado • Datos de Open-Meteo` })
-                .setTimestamp();
-
             // Pronóstico extendido
             const forecastLines = [];
             for (let i = 0; i < Math.min(5, daily.time.length); i++) {
                 const date = new Date(daily.time[i]);
-                const dayName = i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : 
+                const dayName = i === 0 ? 'Hoy' : i === 1 ? 'Mañana' :
                     date.toLocaleDateString('es-ES', { weekday: 'short' });
                 const dayWeather = WEATHER_CODES[daily.weather_code[i]] || { emoji: '🌡️' };
-                
+
                 forecastLines.push(
                     `**${dayName}** ${dayWeather.emoji} ${Math.round(daily.temperature_2m_min[i])}° - ${Math.round(daily.temperature_2m_max[i])}° ${daily.precipitation_probability_max[i] > 50 ? '🌧️' : ''}`
                 );
             }
 
-            embed.addFields({ 
-                name: '📅 Pronóstico 5 días', 
-                value: forecastLines.join('\n'), 
-                inline: false 
+            const embed = makeEmbed({
+                title: `${weatherInfo.emoji} Clima en ${name}`,
+                description: `**${admin1 ? admin1 + ', ' : ''}${country}**`,
+                tone: 'info',
+                fields: [
+                    {
+                        name: '🌡️ Temperatura',
+                        value: `**${Math.round(current.temperature_2m)}${tempUnit}**\n(Sensación: ${Math.round(current.apparent_temperature)}${tempUnit})`,
+                        inline: true
+                    },
+                    {
+                        name: '☁️ Condición',
+                        value: `**${weatherInfo.desc}**`,
+                        inline: true
+                    },
+                    {
+                        name: '💧 Humedad',
+                        value: `**${current.relative_humidity_2m}%**`,
+                        inline: true
+                    },
+                    {
+                        name: '💨 Viento',
+                        value: `**${Math.round(current.wind_speed_10m)} km/h**\n${getWindDirection(current.wind_direction_10m)}`,
+                        inline: true
+                    },
+                    {
+                        name: '🔵 Presión',
+                        value: `**${Math.round(current.pressure_msl)} hPa**`,
+                        inline: true
+                    },
+                    {
+                        name: '☀️ UV Index',
+                        value: `**${current.uv_index || 'N/A'}** ${getUVLevel(current.uv_index)}`,
+                        inline: true
+                    },
+                    {
+                        name: '📅 Pronóstico 5 días',
+                        value: forecastLines.join('\n'),
+                        inline: false
+                    }
+                ],
+                footer: 'Actualizado · Datos de Open-Meteo',
+                timestamp: true,
             });
 
             return interaction.editReply({ embeds: [embed] });
 
         } catch (error) {
             console.error('Error en /clima:', error.message);
-            return interaction.editReply({ 
-                content: `❌ Error al obtener el clima. Probá de nuevo más tarde.`,
-                ephemeral: true 
+            return interaction.editReply({
+                embeds: [makeEmbed({
+                    title: 'Clima no disponible',
+                    description: 'Ocurrió un error al consultar el pronóstico. Probá de nuevo más tarde.',
+                    tone: 'error',
+                    footer: 'Clima',
+                })],
             });
         }
     }

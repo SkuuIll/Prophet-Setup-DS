@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits, ChannelType } = require('discord.js');
 const { stmts } = require('../../database');
+const { notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -22,6 +23,11 @@ module.exports = {
 
         await canal.send('🔢 **¡El juego de contar ha comenzado!**\nEmpezamos desde el **1**. ¡No dejen caer la racha!\n\nReglas:\n- Un número por mensaje.\n- No puedes contar dos veces seguidas.\n- Si se equivocan, volvemos a 0.');
 
-        await interaction.reply({ content: `✅ Canal de conteo configurado en ${canal}.`, ephemeral: true });
+        await interaction.reply(notice({
+            title: 'Canal de conteo configurado',
+            description: `✅ Canal de conteo activado en ${canal}.`,
+            tone: 'success',
+            footer: 'Administración',
+        }));
     }
 };

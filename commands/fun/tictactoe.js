@@ -1,9 +1,9 @@
 // ═══ COMANDO: /tictactoe mejorado ═══
 const {
     SlashCommandBuilder, ActionRowBuilder, ButtonBuilder,
-    ButtonStyle, ComponentType, EmbedBuilder
+    ButtonStyle, ComponentType
 } = require('discord.js');
-const config = require('../../config');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 const LINES = [
     [0, 1, 2], [3, 4, 5], [6, 7, 8],   // Horizontales
@@ -53,16 +53,12 @@ function buildEmbed(jugador1, jugador2, turno, estado = null) {
         desc += estado;
     }
 
-    return new EmbedBuilder()
-        .setColor(
-            !estado ? (config.COLORES.INFO || 0x42A5F5) :
-                estado.includes('🏆') ? (config.COLORES.SUCCESS || 0x69F0AE) :
-                    estado.includes('🤝') ? 0xFFB74D :
-                        0x546E7A
-        )
-        .setAuthor({ name: '🎮  Tres en Raya  ·  Prophet Fun' })
-        .setDescription(desc)
-        .setFooter({ text: 'Prophet Fun  ·  60 segundos por turno' });
+    return makeEmbed({
+        title: '🎮 Tres en Raya · Diversión',
+        tone: !estado ? 'info' : estado.includes('🏆') ? 'success' : 'warning',
+        description: desc,
+        footer: 'Diversión · 60 segundos por turno',
+    });
 }
 
 module.exports = {
@@ -78,10 +74,18 @@ module.exports = {
         const oponente = interaction.options.getUser('oponente');
 
         if (oponente.bot) {
-            return interaction.reply({ content: '> ❌ No podés jugar contra un bot.', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Oponente inválido',
+                description: 'No podés jugar contra un bot.',
+                tone: 'error',
+            }));
         }
         if (oponente.id === interaction.user.id) {
-            return interaction.reply({ content: '> ❌ No podés jugar contra vos mismo.', ephemeral: true });
+            return interaction.reply(notice({
+                title: 'Oponente inválido',
+                description: 'No podés jugar contra vos mismo.',
+                tone: 'error',
+            }));
         }
 
         const board = Array(9).fill(null);
@@ -101,7 +105,11 @@ module.exports = {
         collector.on('collect', async i => {
             // Solo el jugador de turno puede mover
             if (i.user.id !== turno.id) {
-                return i.reply({ content: `> ✋ Esperá tu turno, ${i.user}!`, ephemeral: true });
+                return i.reply(notice({
+                    title: 'No es tu turno',
+                    description: `✋ Esperá tu turno, ${i.user}.`,
+                    tone: 'warning',
+                }));
             }
 
             const idx = parseInt(i.customId.split('_')[1]);

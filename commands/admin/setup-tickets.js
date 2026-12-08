@@ -1,6 +1,7 @@
 // ═══ COMANDO: /setup-tickets ═══
-const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { crearPanelTickets } = require('../../modules/tickets');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -9,8 +10,15 @@ module.exports = {
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
     async execute(interaction) {
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         await crearPanelTickets(interaction.channel);
-        await interaction.editReply({ content: '✅ Panel de tickets configurado en este canal.' });
+        await interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'Panel de tickets listo',
+                description: '✅ Panel de tickets configurado en este canal.',
+                tone: 'success',
+                footer: 'Tickets',
+            })]
+        });
     }
 };

@@ -1,7 +1,8 @@
 // ═══ COMANDO: /configurar-youtube ═══
 
-const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { stmts } = require('../../database');
+const { makeEmbed } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -27,7 +28,7 @@ module.exports = {
         ),
 
     async execute(interaction) {
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const sub = interaction.options.getSubcommand();
 
         if (sub === 'agregar') {
@@ -39,28 +40,40 @@ module.exports = {
             // Verificar si empieza con UC (IDs de YouTube reales)
             if (!ytId.startsWith('UC') && !ytId.startsWith('HC')) {
                 return interaction.editReply({
-                    content: '❌ El Channel ID debe empezar con `UC...`. Podés encontrarlo en la URL del canal o en "Acerca de" → Compartir → Copiar ID.'
+                    embeds: [makeEmbed({
+                        title: 'Channel ID inválido',
+                        description: 'El Channel ID debe empezar con `UC...`. Podés encontrarlo en la URL del canal o en "Acerca de" → Compartir → Copiar ID.',
+                        tone: 'warning',
+                        footer: 'YouTube Monitor',
+                    })]
                 });
             }
 
             const existentes = stmts.getYoutubeSubs(interaction.guild.id);
             if (existentes.find(s => s.yt_channel_id === ytId)) {
-                return interaction.editReply({ content: `❌ Este canal ya está siendo monitoreado.` });
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Ya configurado',
+                        description: 'Este canal de YouTube ya está siendo monitoreado.',
+                        tone: 'info',
+                        footer: 'YouTube Monitor',
+                    })]
+                });
             }
 
             stmts.addYoutubeSub(interaction.guild.id, ytId, nombre, canal.id, rol?.id || null);
 
-            const embed = new EmbedBuilder()
-                .setColor(0xFF0000)
-                .setAuthor({ name: '📺  YouTube configurado' })
-                .setDescription(
+            const embed = makeEmbed({
+                title: '📺 YouTube configurado',
+                color: 0xFF0000,
+                description:
                     `> ✅ Notificaciones de **${nombre}** activadas\n` +
                     `> 🆔 **ID:** \`${ytId}\`\n` +
                     `> 📢 **Canal Discord:** ${canal}\n` +
                     (rol ? `> 🔔 **Ping:** ${rol}\n` : '> 🔔 **Ping:** Sin mención\n') +
-                    `\n> ℹ️ Necesitás \`YOUTUBE_API_KEY\` en el \`.env\` para que funcione.`
-                )
-                .setFooter({ text: 'Prophet  ·  YouTube Monitor' });
+                    `\n> ℹ️ Necesitás \`YOUTUBE_API_KEY\` en el \`.env\` para que funcione.`,
+                footer: 'YouTube Monitor',
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }
@@ -69,24 +82,37 @@ module.exports = {
             const ytId = interaction.options.getString('channel-id').trim();
             const removed = stmts.removeYoutubeSub(interaction.guild.id, ytId);
             return interaction.editReply({
-                content: removed ? `✅ Canal eliminado del monitoreo.` : `❌ No encontré ese canal en la lista.`
+                embeds: [makeEmbed({
+                    title: removed ? 'Canal quitado' : 'No encontrado',
+                    description: removed ? '✅ Canal eliminado del monitoreo.' : 'No encontré ese canal en la lista.',
+                    tone: removed ? 'success' : 'warning',
+                    footer: 'YouTube Monitor',
+                })]
             });
         }
 
         if (sub === 'lista') {
             const subs = stmts.getYoutubeSubs(interaction.guild.id);
-            if (!subs.length) return interaction.editReply({ content: '> ℹ️ No hay canales de YouTube configurados.' });
+            if (!subs.length) {
+                return interaction.editReply({
+                    embeds: [makeEmbed({
+                        title: 'Sin canales',
+                        description: 'No hay canales de YouTube configurados.',
+                        tone: 'info',
+                        footer: 'YouTube Monitor',
+                    })]
+                });
+            }
 
-            const embed = new EmbedBuilder()
-                .setColor(0xFF0000)
-                .setAuthor({ name: '📺  Canales de YouTube monitoreados' })
-                .setDescription(
-                    subs.map((s, i) =>
-                        `**${i + 1}.** **${s.yt_channel_name}**\n` +
-                        `> \`${s.yt_channel_id}\`  →  <#${s.discord_channel}>${s.role_ping ? `  ·  <@&${s.role_ping}>` : ''}`
-                    ).join('\n\n')
-                )
-                .setFooter({ text: `${subs.length} canal${subs.length !== 1 ? 'es' : ''}  ·  Chequeo cada 10 minutos` });
+            const embed = makeEmbed({
+                title: '📺 Canales de YouTube monitoreados',
+                color: 0xFF0000,
+                description: subs.map((s, i) =>
+                    `**${i + 1}.** **${s.yt_channel_name}**\n` +
+                    `> \`${s.yt_channel_id}\`  →  <#${s.discord_channel}>${s.role_ping ? `  ·  <@&${s.role_ping}>` : ''}`
+                ).join('\n\n'),
+                footer: `${subs.length} canal${subs.length !== 1 ? 'es' : ''} · Chequeo cada 10 minutos`,
+            });
 
             return interaction.editReply({ embeds: [embed] });
         }

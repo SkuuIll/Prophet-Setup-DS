@@ -3,8 +3,9 @@
 //  Integración con Steam
 // ═══════════════════════════════════════════════════
 
-const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const steam = require('../../modules/steamIntegration');
+const { makeEmbed, notice } = require('../../utils/discordUI');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -40,10 +41,11 @@ module.exports = {
         const apiKey = process.env.STEAM_API_KEY;
 
         if (!apiKey && ['vincular', 'perfil', 'juegos', 'info'].includes(subcommand)) {
-            return interaction.reply({ 
-                content: '❌ La integración de Steam no está configurada.', 
-                ephemeral: true 
-            });
+            return interaction.reply(notice({
+                title: 'Steam no disponible',
+                description: 'La integración de Steam no está configurada en este servidor.',
+                tone: 'warning',
+            }));
         }
 
         switch (subcommand) {
@@ -74,19 +76,27 @@ async function handleVincular(interaction, apiKey) {
     );
 
     if (!result.success) {
-        return interaction.editReply({ content: `❌ ${result.error}` });
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'No se pudo vincular Steam',
+                description: result.error,
+                tone: 'error',
+                footer: 'Gaming · Steam',
+            })],
+        });
     }
 
-    const embed = new EmbedBuilder()
-        .setColor(0x1b2838)
-        .setTitle(' Steam vinculado')
-        .setThumbnail(result.profile.avatar)
-        .setDescription(`Tu cuenta **${result.profile.personaName}** fue vinculada correctamente.`)
-        .addFields(
+    const embed = makeEmbed({
+        title: 'Steam vinculado',
+        description: `Tu cuenta **${result.profile.personaName}** fue vinculada correctamente.`,
+        color: 0x1b2838,
+        thumbnail: result.profile.avatar,
+        fields: [
             { name: '🆔 Steam ID', value: result.profile.steamId, inline: true },
             { name: '🌐 País', value: result.profile.countryCode || 'N/A', inline: true }
-        )
-        .setFooter({ text: 'Usa /steam perfil para ver tus estadísticas' });
+        ],
+        footer: 'Usá /steam perfil para ver tus estadísticas',
+    });
 
     return interaction.editReply({ embeds: [embed] });
 }
@@ -98,12 +108,13 @@ async function handlePerfil(interaction, apiKey) {
     const account = steam.getLinkedSteamAccount(userId, interaction.guildId);
 
     if (!account) {
-        return interaction.reply({ 
-            content: discordUser 
-                ? `❌ ${discordUser.username} no tiene una cuenta de Steam vinculada.`
-                : '❌ No tienes una cuenta de Steam vinculada. Usa `/steam vincular` primero.',
-            ephemeral: true 
-        });
+        return interaction.reply(notice({
+            title: 'Cuenta sin vincular',
+            description: discordUser
+                ? `${discordUser.username} no tiene una cuenta de Steam vinculada.`
+                : 'No tenés una cuenta de Steam vinculada. Usá `/steam vincular` primero.',
+            tone: 'warning',
+        }));
     }
 
     await interaction.deferReply();
@@ -111,7 +122,14 @@ async function handlePerfil(interaction, apiKey) {
     const embed = await steam.generateSteamProfileEmbed(account, apiKey);
 
     if (embed.error) {
-        return interaction.editReply({ content: `❌ ${embed.error}` });
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'No pudimos cargar el perfil',
+                description: embed.error,
+                tone: 'error',
+                footer: 'Gaming · Steam',
+            })],
+        });
     }
 
     // Botones
@@ -139,16 +157,21 @@ async function handleJuegos(interaction) {
     const account = steam.getLinkedSteamAccount(userId, interaction.guildId);
 
     if (!account) {
-        return interaction.reply({ 
-            content: '❌ No tienes una cuenta de Steam vinculada.',
-            ephemeral: true 
-        });
+        return interaction.reply(notice({
+            title: 'Cuenta sin vincular',
+            description: 'No tenés una cuenta de Steam vinculada.',
+            tone: 'warning',
+        }));
     }
 
     const embed = steam.generateLibraryEmbed(account, pagina);
 
     if (embed.error) {
-        return interaction.reply({ content: `❌ ${embed.error}`, ephemeral: true });
+        return interaction.reply(notice({
+            title: 'No se pudo cargar la biblioteca',
+            description: embed.error,
+            tone: 'error',
+        }));
     }
 
     // Botones de navegación
@@ -184,15 +207,27 @@ async function handleInfo(interaction, apiKey) {
             if (searchData.items?.length > 0) {
                 appId = searchData.items[0].id;
             } else {
-                return interaction.reply({ content: '❌ Juego no encontrado.', ephemeral: true });
+                return interaction.reply(notice({
+                    title: 'Juego no encontrado',
+                    description: `No encontramos resultados en Steam para **${nombre}**.`,
+                    tone: 'warning',
+                }));
             }
-        } catch (e) {
-            return interaction.reply({ content: '❌ Error buscando el juego.', ephemeral: true });
+        } catch {
+            return interaction.reply(notice({
+                title: 'Error en Steam',
+                description: 'No pudimos consultar la tienda de Steam en este momento.',
+                tone: 'error',
+            }));
         }
     }
 
     if (!appId) {
-        return interaction.reply({ content: '❌ Debes especificar un app_id o nombre de juego.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Falta parámetro',
+            description: 'Indicá un `app_id` o el `nombre` del juego a buscar.',
+            tone: 'warning',
+        }));
     }
 
     await interaction.deferReply();
@@ -200,7 +235,14 @@ async function handleInfo(interaction, apiKey) {
     const embed = await steam.generateGameEmbed(appId, null, apiKey);
 
     if (embed.error) {
-        return interaction.editReply({ content: `❌ ${embed.error}` });
+        return interaction.editReply({
+            embeds: [makeEmbed({
+                title: 'No se pudo cargar el juego',
+                description: embed.error,
+                tone: 'error',
+                footer: 'Gaming · Steam',
+            })],
+        });
     }
 
     return interaction.editReply({ embeds: [embed] });
@@ -210,8 +252,15 @@ async function handleDesvincular(interaction) {
     const deleted = steam.unlinkSteamAccount(interaction.user.id, interaction.guildId);
 
     if (deleted) {
-        return interaction.reply({ content: '✅ Tu cuenta de Steam fue desvinculada.', ephemeral: true });
-    } else {
-        return interaction.reply({ content: '❌ No tenías una cuenta de Steam vinculada.', ephemeral: true });
+        return interaction.reply(notice({
+            title: 'Cuenta desvinculada',
+            description: 'Tu cuenta de Steam fue desvinculada correctamente.',
+            tone: 'success',
+        }));
     }
+    return interaction.reply(notice({
+        title: 'Sin cuenta vinculada',
+        description: 'No tenías una cuenta de Steam vinculada.',
+        tone: 'info',
+    }));
 }
